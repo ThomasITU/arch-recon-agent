@@ -12,14 +12,16 @@ PROJECT_NAME = "archlens-test"
 PROJECT_ROOT = pathlib.Path(__file__).parent.parent.parent.parent
 
 @pytest.fixture(autouse=True)
-def setup_teardown_archlens_test():
-    """Setup and teardown for ArchLens tests."""
-    # Setup
+def setup_archlens_tests():
+    """Setup for ArchLens tests - copy config file."""
     test_archlens_json = pathlib.Path(__file__).parent / "archlens.json"
     root_archlens_json = PROJECT_ROOT / "archlens.json"
 
     # Copy archlens.json to project root
-    shutil.copy(test_archlens_json, root_archlens_json)
+    if test_archlens_json.exists():
+        if root_archlens_json.exists():
+            shutil.copy(root_archlens_json, root_archlens_json.with_suffix('.backup'))
+        shutil.copy(test_archlens_json, root_archlens_json)
 
     original_cwd = os.getcwd()
     os.chdir(PROJECT_ROOT)
@@ -28,15 +30,17 @@ def setup_teardown_archlens_test():
 
     # Teardown
     os.chdir(original_cwd)
-
-    # Remove the copied archlens.json
     if root_archlens_json.exists():
         root_archlens_json.unlink()
+
     remove_diagrams_dir = PROJECT_ROOT / "tests" / "diagrams"
     if remove_diagrams_dir.exists():
         shutil.rmtree(remove_diagrams_dir)
+    if (backup_file := root_archlens_json.with_suffix('.backup')).exists():
+        shutil.move(backup_file, root_archlens_json)
 
-def test_run_archlens_creates_txt_png_and_json_diagram(
+
+def test_run_archlens_creates_txt_png_svg_and_json_diagram(
         root_path=PROJECT_ROOT,
         project_name=PROJECT_NAME
     ):

@@ -32,7 +32,8 @@ def run_archlens(diagrams_dir: Annotated[str, InjectedToolArg] = "./diagrams/") 
                "Please make sure you're in a repository directory and run init_archlens first."
     try:
         errors = []
-        for format_name, output_format, post_process in _get_render_operations(diagrams_dir):
+        render_operations = _get_render_operations(diagrams_dir)
+        for format_name, output_format, post_process in render_operations:
             if output_format:
                 os.environ[PLANTUML_SERVER_ENV_VAR] = f'{PLANTUML_SERVER_URL}/{output_format}/'
 
@@ -41,9 +42,10 @@ def run_archlens(diagrams_dir: Annotated[str, InjectedToolArg] = "./diagrams/") 
             elif post_process:
                 post_process()
 
-        if not errors:
-            return f"Successfully ran archLens in {current_dir}"
-        return f"Error: {errors}"
+
+        if errors:
+            return f"Error: {errors}"
+        return f"Successfully ran archLens in {current_dir}"
 
     except OSError as e:
         return f"Error running archLens: {str(e)}"
@@ -60,19 +62,19 @@ def _run_archlens(format_name: str) -> int | None:
 def _get_render_operations(diagrams_dir: str):
     """Get the list of render operations for ArchLens."""
     return [
-        ("TXT", VALIDATION_OUTPUT_FORMAT, lambda: _rename_files_in_diagrams(diagrams_dir,
+        ("TXT", VALIDATION_OUTPUT_FORMAT, lambda: _rename_files_in_folder(diagrams_dir,
             new_suffix='.txt')),
-        ("SVG", 'svg', lambda: _rename_files_in_diagrams(diagrams_dir, new_suffix='.svg')),
+        ("SVG", 'svg', lambda: _rename_files_in_folder(diagrams_dir, new_suffix='.svg')),
         ("JSON", None, None), # JSON doesn't need env var or renaming
         ("PNG", DEFAULT_OUTPUT_FORMAT, None), # PNG doesn't need renaming
     ]
 
-def _rename_files_in_diagrams(
+def _rename_files_in_folder(
         diagrams_dir: str = "./diagrams/",
         old_suffix: str = '.png',
         new_suffix: str = '.txt',
     ) -> None:
-    """Rename files in diagrams directory by replacing old_suffix with new_suffix."""
+    """Rename files in folder by replacing old_suffix with new_suffix."""
     if os.path.exists(diagrams_dir):
         for filename in os.listdir(diagrams_dir):
             if filename.endswith(old_suffix):
