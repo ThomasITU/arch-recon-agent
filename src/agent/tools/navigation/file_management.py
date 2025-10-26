@@ -1,7 +1,7 @@
 """File management tools for the agent."""
 from pathlib import Path
 from langchain.tools import tool
-from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH
+from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH, ENCODING
 from src.agent.tools.navigation.guardrails import enforce_workspace_boundary
 
 
@@ -39,7 +39,7 @@ def make_directory(dirname: str, path: Path = AGENT_WORKSPACE_BASE_PATH) -> dict
 
 @tool("read_file")
 @enforce_workspace_boundary
-def read_file(file_path: str) -> str:
+def read_file_tool(file_path: str) -> str:
     """Read the contents of a file."""
     try:
         with open(file_path, 'r', encoding='utf-8') as file:
@@ -47,3 +47,16 @@ def read_file(file_path: str) -> str:
     # pylint: disable=broad-exception-caught
     except Exception as e:
         return f"Error reading file {file_path}: {e}"
+
+def read_file(file_path: str) -> str:
+    """Helper function to read file content."""
+    with open(file_path, "r", encoding=ENCODING) as file:
+        return file.read()
+
+def write_file(file_path: str,
+               content: str | bytes,
+               mode: str = "w",
+               encoding: str | None = ENCODING):
+    """Helper function to write file content."""
+    with open(file_path, mode, encoding=encoding) as file:
+        file.write(content)

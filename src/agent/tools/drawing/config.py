@@ -3,9 +3,6 @@ This module provides configuration settings for the drawing tools.
 """
 from typing import Literal
 
-# Local file settings
-ENCODING = "utf-8"
-
 # PlantUML server configuration
 PLANT_UML_SERVER_URL = "http://localhost:8080"
 PLANT_UML_SERVER_ENCODING = "utf-8"
