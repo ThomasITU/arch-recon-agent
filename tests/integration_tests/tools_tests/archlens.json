@@ -1,0 +1,21 @@
+{
+    "$schema": "https://raw.githubusercontent.com/archlens/ArchLens/master/config.schema.json",
+    "name": "archlens-test",
+    "rootFolder": "src",
+    "github": {
+        "url": "https://github.com/simonskodt/arch-reconstruct-ai",
+        "branch": "main"
+    },
+    "saveLocation": "./tests/diagrams/",
+    "views": {
+        "completeView": {
+            "packages": [
+                {
+                    "path": "*",
+                    "depth": 3
+                }
+            ],
+            "ignorePackages": []
+        }
+    }
+}

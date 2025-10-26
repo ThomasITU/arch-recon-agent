@@ -7,6 +7,12 @@ from typing import Dict, Any, List
 from pydantic import BaseModel
 from langchain.tools import tool
 
+from src.agent.tools.drawing.config import (
+    DEFAULT_OUTPUT_FORMAT,
+    PLANT_UML_SERVER_URL,
+    VALIDATION_OUTPUT_FORMAT
+)
+
 class ArchLensConfig(BaseModel):
     """Data model for ArchLens configuration."""
     name: str
@@ -24,12 +30,27 @@ def run_archlens() -> str:
         return f"archlens.json does not exist in {current_dir}.\
             Please make sure you're in a repository directory and run init_archlens first."
     try:
-        exit_code = os.system("archlens render")
-        if exit_code == 0:
+        error_msg = "Error:"
+        exit_code_png = os.system("archlens render")
+        if exit_code_png != 0:
+            error_msg += f" PNG render failed with exit code {exit_code_png}. "
+
+        os.environ['PLANTUML_SERVER_URL'] = f'{PLANT_UML_SERVER_URL}/{VALIDATION_OUTPUT_FORMAT}/'
+        exit_code_txt = os.system("archlens render")
+        if exit_code_txt != 0:
+            error_msg += f" TXT render failed with exit code {exit_code_txt}."
+
+        exit_code_json = os.system("archlens render-json")
+        if exit_code_json != 0:
+            error_msg += f" JSON render failed with exit code {exit_code_json}."
+
+        if exit_code_png == 0 and exit_code_txt == 0 and exit_code_json == 0:
             return f"Successfully ran archLens in {current_dir}"
-        return f"archLens render failed with exit code {exit_code}"
+        return error_msg
     except OSError as e:
         return f"Error running archLens: {str(e)}"
+    finally:
+        os.environ['PLANTUML_SERVER_URL'] = f"{PLANT_UML_SERVER_URL}/{DEFAULT_OUTPUT_FORMAT}/"
 
 @tool('init_archlens')
 def init_archlens() -> str:
@@ -50,7 +71,7 @@ def init_archlens() -> str:
         return f"Error initializing archLens: {str(e)}"
 
 @tool('read_archlens_config_file')
-def read_archlens_config_file() -> ArchLensConfig:
+def read_archlens_config_file() -> ArchLensConfig | str:
     """"Reads the content of the archlens.json file."""
 
     config_path = "archlens.json"

@@ -9,9 +9,10 @@ ENCODING = "utf-8"
 # PlantUML server configuration
 PLANT_UML_SERVER_URL = "http://localhost:8080"
 PLANT_UML_SERVER_ENCODING = "utf-8"
-VALIDATION_OUTPUT_FORMAT = 'txt'
 DEFAULT_OUTPUT_FORMAT = 'png'
+VALIDATION_OUTPUT_FORMAT = 'txt'
 ExportFormats = Literal['png', 'svg', 'txt', 'pdf']
+
 SUCCESS_STATUS_CODE = '200'
 
 
