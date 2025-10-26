@@ -4,48 +4,8 @@ import tempfile
 import pytest
 from src.agent.tools.drawing.draw_uml import (
     load_uml,
-    _save_uml,
     _validate_uml,
 )
-
-from tests.uml_examples import UML_DIAGRAMS
-
-
-@pytest.mark.parametrize("uml_content, diagram_type", UML_DIAGRAMS)
-@pytest.mark.asyncio
-async def test_save_uml(uml_content, diagram_type):
-    """Test saving UML content to a file."""
-    with tempfile.TemporaryDirectory() as temp_dir:
-        save_path = os.path.join(temp_dir, f"test_{diagram_type}.puml")
-
-        result = await _save_uml(uml_content, save_path)
-        assert result == save_path
-        assert os.path.exists(save_path)
-
-        # Check content
-        with open(save_path, 'r', encoding='utf-8') as f:
-            assert f.read() == uml_content
-
-@pytest.mark.asyncio
-async def test_save_uml_no_overwrite():
-    """Test saving UML without overwriting existing file."""
-    with tempfile.TemporaryDirectory() as temp_dir:
-        file_path = os.path.join(temp_dir, "test_no_overwrite.puml")
-
-        # Create initial file
-        with open(file_path, 'w', encoding='utf-8') as f:
-            f.write("initial content")
-
-        # Try to save without overwrite
-        result = await _save_uml("new content",
-                            file_path=file_path,
-                            overwrite=False)
-        assert "already exists" in result
-        assert os.path.exists(file_path)
-
-        # Check content unchanged
-        with open(file_path, 'r', encoding='utf-8') as f:
-            assert f.read() == "initial content"
 
 
 @pytest.mark.asyncio

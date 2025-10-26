@@ -115,7 +115,8 @@ async def _export_uml(
             if output_path is None:
                 return SUCCESS_STATUS_CODE
             # Write binary content asynchronously
-            await write_file_async(output_path, response.content, 'wb', None)
+            if (save_err := await write_file_async(output_path, response.content, 'wb', None)):
+                return save_err
             return output_path
 
         # an error occurred
