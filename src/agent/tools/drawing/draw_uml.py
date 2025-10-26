@@ -1,8 +1,7 @@
 """
 This module provides tools for drawing UML diagrams.
 """
-import os
-import asyncio
+from asyncio import to_thread
 from typing import Optional, get_args
 
 from langchain.tools import tool
@@ -15,7 +14,7 @@ from src.agent.tools.drawing.config import (
     ExportFormats
 )
 from src.agent.tools.drawing.util import encode
-from src.agent.tools.navigation.file_management import write_file, read_file
+from src.agent.tools.navigation.file_management import write_file_async, read_file_async
 
 
 @tool
@@ -34,7 +33,9 @@ async def create_uml_diagram(name: str, diagram_content: str, path: str) -> str:
     full_content = _ensure_uml_tags(diagram_content, name)
     if (err_msg := await _validate_uml(full_content)):
         return err_msg
-    return await _save_uml(full_content, path, False)
+    if (save_err := await write_file_async(path, full_content)):
+        return save_err
+    return path
 
 def _ensure_uml_tags(diagram_content: str, name: str) -> str:
     """Ensures the UML diagram content has proper start and end tags."""
@@ -44,14 +45,6 @@ def _ensure_uml_tags(diagram_content: str, name: str) -> str:
         diagram_content = f"{diagram_content}\n@enduml"
     return diagram_content
 
-async def _save_uml(uml_description: str, file_path: str, overwrite: bool = False) -> str:
-    """Saves a UML diagram to a file asynchronously."""
-    exists = await asyncio.to_thread(os.path.exists, file_path)
-    if not overwrite and exists:
-        return f"Error: File {file_path} already exists."
-
-    await asyncio.to_thread(write_file, file_path, uml_description)
-    return file_path
 
 @tool
 async def load_uml(file_path: str) -> str:
@@ -63,12 +56,7 @@ async def load_uml(file_path: str) -> str:
     Returns:
         The content of the UML diagram
     """
-    return await _load_uml(file_path)
-
-
-async def _load_uml(file_path: str) -> str:
-    """Loads a UML diagram from a file asynchronously."""
-    return await asyncio.to_thread(read_file, file_path)
+    return await read_file_async(file_path)
 
 
 async def _validate_uml(
@@ -104,7 +92,11 @@ async def export_uml(
     format_type: ExportFormats = DEFAULT_OUTPUT_FORMAT
 ) -> str:
     """Exports the UML diagram to the specified format using PlantUML server."""
-    return await _export_uml(await _load_uml(file_path), output_path, format_type)
+    return await _export_uml(
+        await read_file_async(file_path),
+        output_path,
+        format_type
+    )
 
 async def _export_uml(
     uml_diagram: str,
@@ -116,15 +108,14 @@ async def _export_uml(
     uml_content_encoded = encode(uml_diagram)
     url = f"{server_url}/{format_type}/{uml_content_encoded}"
     try:
-        # Use asyncio.to_thread to make the blocking HTTP request async
-        response = await asyncio.to_thread(requests.get, url, timeout=20)
+        response = await to_thread(requests.get, url, timeout=20)
 
         # Check if the response is valid
         if response.status_code == 200:
             if output_path is None:
                 return SUCCESS_STATUS_CODE
             # Write binary content asynchronously
-            await asyncio.to_thread(write_file, output_path, response.content, 'wb', None)
+            await write_file_async(output_path, response.content, 'wb', None)
             return output_path
 
         # an error occurred
