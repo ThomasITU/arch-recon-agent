@@ -5,7 +5,7 @@ This module provides classes and utilities for managing agent state,
 particularly for tracking repositories, diagrams, and other resources.
 """
 from typing import Annotated
-from src.agent.tools.planning import PersistentPlanningState
+from langchain.agents.middleware import AgentState
 
 def merge_dicts(left: dict, right: dict) -> dict:
     """
@@ -30,7 +30,8 @@ def merge_dicts(left: dict, right: dict) -> dict:
 
     return result
 
-class SoftwareAgentState(PersistentPlanningState):
-    """Custom persistent planning state to store additional info if needed."""
+class SoftwareAgentState(AgentState):
+    """Custom software agent state to store information about the agent's environment."""
     repositories: Annotated[dict, merge_dicts]  # To track cloned repositories with analysis data
     diagrams: Annotated[dict, merge_dicts]  # To track created diagrams with metadata
+    has_extracted_repo: Annotated[bool, "boolean that checks if the repository has been extracted"]

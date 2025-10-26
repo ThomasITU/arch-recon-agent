@@ -15,6 +15,7 @@ def get_drawing_tools():
 ]
 
 __all__ = [
+    "get_drawing_tools",
     "create_uml_diagram",
     "load_uml",
     "export_uml",

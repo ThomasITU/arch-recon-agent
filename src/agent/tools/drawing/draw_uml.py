@@ -117,7 +117,8 @@ def _ensure_uml_tags(diagram_content: str, name: str) -> str:
         The path where the exported diagram was saved, or the raw content/error message if output_path is None
     """)
 def export_uml(
-    file_path: str, output_path: str,
+    file_path: str,
+    output_path: str,
     format_type: ExportFormats = DEFAULT_OUTPUT_FORMAT
 ) -> str:
     """Exports the UML diagram to the specified format using PlantUML server."""
