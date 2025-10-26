@@ -67,7 +67,7 @@ def git_clone_tool(
 
         return {
             "success": True,
-            "dest": full_dest,
+            "dest": str(full_dest),
             "branch": repo.active_branch.name if not repo.head.is_detached else "detached",
             "error": None,
         }
