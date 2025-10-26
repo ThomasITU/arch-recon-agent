@@ -7,8 +7,9 @@ from typing import Literal
 ENCODING = "utf-8"
 
 # PlantUML server configuration
-PLANT_UML_SERVER_URL = "http://localhost:8080"
-PLANT_UML_SERVER_ENCODING = "utf-8"
+PLANTUML_SERVER_URL = "http://localhost:8080"
+PLANTUML_SERVER_ENV_VAR = "PLANTUML_SERVER_URL"
+PLANTUML_SERVER_ENCODING = "utf-8"
 DEFAULT_OUTPUT_FORMAT = 'png'
 VALIDATION_OUTPUT_FORMAT = 'txt'
 ExportFormats = Literal['png', 'svg', 'txt', 'pdf']

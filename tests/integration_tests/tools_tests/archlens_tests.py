@@ -32,21 +32,27 @@ def setup_teardown_archlens_test():
     # Remove the copied archlens.json
     if root_archlens_json.exists():
         root_archlens_json.unlink()
+    remove_diagrams_dir = PROJECT_ROOT / "tests" / "diagrams"
+    if remove_diagrams_dir.exists():
+        shutil.rmtree(remove_diagrams_dir)
 
 def test_run_archlens_creates_txt_png_and_json_diagram(
         root_path=PROJECT_ROOT,
         project_name=PROJECT_NAME
     ):
     """Test running ArchLens with overwrite option for PlantUML diagrams."""
-    output_png_path = root_path / f"./tests/diagrams/{project_name}-completeView.png"
-    output_txt_path = root_path / f"./tests/diagrams/{project_name}-completeView.txt"
-    output_json_path = root_path / f"./tests/diagrams/{project_name}-completeView.json"
+    output_png_path = f"{root_path}/tests/diagrams/{project_name}-completeView.png"
+    output_txt_path = f"{root_path}/tests/diagrams/{project_name}-completeView.txt"
+    output_json_path = f"{root_path}/tests/diagrams/{project_name}-completeView.json"
+    output_svg_path = f"{root_path}/tests/diagrams/{project_name}-completeView.svg"
+
 
     # Run ArchLens
-    result = run_archlens.invoke({})
+    result = run_archlens.invoke({"diagrams_dir": f"{root_path}/tests/diagrams/"})
 
     # Assertions
     assert "Successfully" in result
     assert os.path.exists(output_png_path)
     assert os.path.exists(output_txt_path)
     assert os.path.exists(output_json_path)
+    assert os.path.exists(output_svg_path)

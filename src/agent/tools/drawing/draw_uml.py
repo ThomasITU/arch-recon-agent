@@ -7,7 +7,7 @@ from typing import Optional, get_args
 from langchain.tools import tool
 import requests
 from src.agent.tools.drawing.config import (
-    PLANT_UML_SERVER_URL,
+    PLANTUML_SERVER_URL,
     ENCODING,
     DEFAULT_OUTPUT_FORMAT,
     VALIDATION_OUTPUT_FORMAT,
@@ -110,7 +110,7 @@ def _export_uml(
     uml_diagram: str,
     output_path: Optional[str] = None,
     format_type: ExportFormats = DEFAULT_OUTPUT_FORMAT,
-    server_url: str = PLANT_UML_SERVER_URL
+    server_url: str = PLANTUML_SERVER_URL
 ) -> str :
     """Exports the UML diagram to the specified format using PlantUML server."""
     uml_content_encoded = encode(uml_diagram)

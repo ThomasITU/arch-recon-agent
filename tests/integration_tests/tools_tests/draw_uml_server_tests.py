@@ -7,7 +7,11 @@ import subprocess
 import requests
 import pytest
 from dotenv import load_dotenv
-from src.agent.tools.drawing.config import ExportFormats, SUCCESS_STATUS_CODE, PLANT_UML_SERVER_URL
+from src.agent.tools.drawing.config import (
+    ExportFormats,
+    SUCCESS_STATUS_CODE,
+    PLANTUML_SERVER_URL
+)
 from src.agent.tools.drawing.draw_uml import (
     create_uml_diagram,
     export_uml,
@@ -21,7 +25,7 @@ PLANTUML_INTEGRATION_TESTS_KEY = "PLANTUML_INTEGRATION_TESTS"
 @pytest.fixture(scope="session", autouse=True)
 def ensure_plantuml_server():
     """Ensure PlantUML server is running before tests."""
-    server_url = PLANT_UML_SERVER_URL
+    server_url = PLANTUML_SERVER_URL
     load_dotenv()
     skip = os.getenv(PLANTUML_INTEGRATION_TESTS_KEY)
     if skip is None or skip.lower() != 'true':
