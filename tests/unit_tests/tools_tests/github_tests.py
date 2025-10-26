@@ -12,7 +12,8 @@ from src.agent.tools.github import git_clone_tool
         ("https://github.com/user/another-repo.git", "another_repo", "another_repo", "master"),
     ]
 )
-def test_git_clone_creates_repository_at_destination_based_on_url(repo_url,
+@pytest.mark.asyncio
+async def test_git_clone_creates_repository_at_destination_based_on_url(repo_url,
                                                                   dest,
                                                                   expected_dest_suffix,
                                                                   branch):
@@ -31,7 +32,7 @@ def test_git_clone_creates_repository_at_destination_based_on_url(repo_url,
             mock_repo.head.is_detached = False
             mock_clone.return_value = mock_repo
 
-            result = git_clone_tool.invoke({
+            result = await git_clone_tool.ainvoke({
                 "repo_url": repo_url,
                 "dest": dest
             })
@@ -46,7 +47,8 @@ def test_git_clone_creates_repository_at_destination_based_on_url(repo_url,
             mock_makedirs.assert_called_with(destination, exist_ok=True)
 
 
-def test_git_clone_destination_exists_no_overwrite():
+@pytest.mark.asyncio
+async def test_git_clone_destination_exists_no_overwrite():
     """Test git clone when destination exists and overwrite is False."""
     with tempfile.TemporaryDirectory() as temp_dir:
         repo_dir = Path(temp_dir) / "repositories"
@@ -56,7 +58,7 @@ def test_git_clone_destination_exists_no_overwrite():
         with patch('os.getcwd', return_value=temp_dir), \
              patch('src.agent.tools.github.resolve_repository_path', return_value=str(repo_dir)):
 
-            result = git_clone_tool.invoke({
+            result = await git_clone_tool.ainvoke({
                 "repo_url": "https://github.com/user/repo.git",
                 "dest": "existing_repo",
                 "overwrite": False
@@ -66,7 +68,8 @@ def test_git_clone_destination_exists_no_overwrite():
             assert "already exists" in result["error"]
 
 
-def test_git_clone_destination_exists_with_overwrite():
+@pytest.mark.asyncio
+async def test_git_clone_destination_exists_with_overwrite():
     """Test git clone when destination exists and overwrite is True."""
     with tempfile.TemporaryDirectory() as temp_dir:
         repo_dir = Path(temp_dir) / "repositories"
@@ -85,7 +88,7 @@ def test_git_clone_destination_exists_with_overwrite():
             mock_repo.head.is_detached = False
             mock_clone.return_value = mock_repo
 
-            result = git_clone_tool.invoke({
+            result = await git_clone_tool.ainvoke({
                 "repo_url": "https://github.com/user/repo.git",
                 "dest": "existing_repo",
                 "overwrite": True

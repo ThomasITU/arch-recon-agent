@@ -12,12 +12,13 @@ from tests.uml_examples import UML_DIAGRAMS
 
 
 @pytest.mark.parametrize("uml_content, diagram_type", UML_DIAGRAMS)
-def test_save_uml(uml_content, diagram_type):
+@pytest.mark.asyncio
+async def test_save_uml(uml_content, diagram_type):
     """Test saving UML content to a file."""
     with tempfile.TemporaryDirectory() as temp_dir:
         save_path = os.path.join(temp_dir, f"test_{diagram_type}.puml")
 
-        result = _save_uml(uml_content, save_path)
+        result = await _save_uml(uml_content, save_path)
         assert result == save_path
         assert os.path.exists(save_path)
 
@@ -25,7 +26,8 @@ def test_save_uml(uml_content, diagram_type):
         with open(save_path, 'r', encoding='utf-8') as f:
             assert f.read() == uml_content
 
-def test_save_uml_no_overwrite():
+@pytest.mark.asyncio
+async def test_save_uml_no_overwrite():
     """Test saving UML without overwriting existing file."""
     with tempfile.TemporaryDirectory() as temp_dir:
         file_path = os.path.join(temp_dir, "test_no_overwrite.puml")
@@ -35,7 +37,7 @@ def test_save_uml_no_overwrite():
             f.write("initial content")
 
         # Try to save without overwrite
-        result = _save_uml("new content",
+        result = await _save_uml("new content",
                             file_path=file_path,
                             overwrite=False)
         assert "already exists" in result
@@ -46,7 +48,8 @@ def test_save_uml_no_overwrite():
             assert f.read() == "initial content"
 
 
-def test_load_uml():
+@pytest.mark.asyncio
+async def test_load_uml():
     """Test loading UML content from a file."""
     with tempfile.TemporaryDirectory() as temp_dir:
         uml_content = "@startuml\nAlice -> Bob\n@enduml"
@@ -56,12 +59,13 @@ def test_load_uml():
         with open(file_path, 'w', encoding='utf-8') as f:
             f.write(uml_content)
 
-        result = load_uml.invoke({"file_path": file_path})
+        result = await load_uml.ainvoke({"file_path": file_path})
         assert result == uml_content
 
-def test_validate_uml_missing_tags():
+@pytest.mark.asyncio
+async def test_validate_uml_missing_tags():
     """Test validating UML without proper tags."""
     no_tags_uml = "Alice -> Bob"
-    result = _validate_uml(no_tags_uml)
+    result = await _validate_uml(no_tags_uml)
     assert isinstance(result, str)
     assert "must start with" in result
