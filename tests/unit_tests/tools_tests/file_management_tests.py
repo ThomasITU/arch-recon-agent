@@ -8,7 +8,7 @@ from tests.uml_examples import UML_DIAGRAMS
 
 @pytest.mark.parametrize("uml_content, diagram_type", UML_DIAGRAMS)
 @pytest.mark.asyncio
-async def test_save_uml(uml_content, diagram_type):
+async def test_write_file_async(uml_content, diagram_type):
     """Test saving UML content to a file."""
     with tempfile.TemporaryDirectory() as temp_dir:
         save_path = os.path.join(temp_dir, f"test_{diagram_type}.puml")
@@ -23,7 +23,7 @@ async def test_save_uml(uml_content, diagram_type):
             assert f.read() == uml_content
 
 @pytest.mark.asyncio
-async def test_save_uml_no_overwrite():
+async def test_write_file_async_no_overwrite():
     """Test saving UML without overwriting existing file."""
     with tempfile.TemporaryDirectory() as temp_dir:
         file_path = os.path.join(temp_dir, "test_no_overwrite.puml")
