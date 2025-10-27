@@ -21,7 +21,7 @@ from .config import GITINGEST_DEFAULT_OUTPUT_LOCATION
 from .gitingest_helpers import ingest_local_non_blocking, normalize_path
 
 @tool("git_clone")
-def git_clone_tool(
+async def git_clone_tool(
     repo_url: str,
     dest: str,
     tool_call_id: Annotated[str, InjectedToolCallId],
@@ -53,9 +53,9 @@ def git_clone_tool(
             if overwrite:
                 # Remove directory or file
                 if full_dest.is_dir():
-                    shutil.rmtree(full_dest)
+                    await asyncio.to_thread(shutil.rmtree, full_dest)
                 else:
-                    full_dest.unlink()
+                    await asyncio.to_thread(full_dest.unlink)
             else:
                 return {"success": False, "error": f"Destination {full_dest} already exists."}
 
@@ -65,8 +65,8 @@ def git_clone_tool(
             kwargs["branch"] = branch
             full_dest = f"{full_dest}/{branch}"
 
-        os.makedirs(full_dest, exist_ok=True)
-        Repo.clone_from(repo_url, full_dest, **kwargs)
+        await asyncio.to_thread(os.makedirs, full_dest, exist_ok=True)
+        await asyncio.to_thread(Repo.clone_from, repo_url, full_dest, **kwargs)
 
         return Command(update={
             "messages": [ToolMessage(content=f"Successfully cloned repository {repo_url}\
@@ -176,7 +176,7 @@ def _write_json_file(file_path: str, data: Dict[str, Any]) -> None:
 
 
 @tool("load_extracted_repository_from_file")
-def load_extracted_repository(
+async def load_extracted_repository(
     path: str = GITINGEST_DEFAULT_OUTPUT_LOCATION,
     include_summary: bool = True,
     include_tree: bool = True,
@@ -201,16 +201,20 @@ def load_extracted_repository(
         - content (str): File contents (if include_content=True)
     """
     # If path is a directory, look for the default JSON file in that directory
-    if os.path.isdir(path):
+    if await asyncio.to_thread(os.path.isdir, path):
         path = os.path.join(path, GITINGEST_DEFAULT_OUTPUT_LOCATION)
-    if not os.path.exists(path):
+    if not await asyncio.to_thread(os.path.exists, path):
         return {"success": False, "error": f"File not found: {path}"}
-    if not os.path.isfile(path):
+    if not await asyncio.to_thread(os.path.isfile, path):
         return {"success": False, "error": f"Path is not a file: {path}"}
 
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        # Read the file asynchronously
+        def read_json_file():
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+
+        data = await asyncio.to_thread(read_json_file)
 
         result = {"success": True}
 
