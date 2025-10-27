@@ -7,7 +7,7 @@ from langgraph.types import Command
 
 from src.agent.software_agent_state import SoftwareAgentState
 from src.agent.tools.navigation.util import get_workspace_root
-from src.agent.tools.github import (
+from src.agent.tools.git.github import (
     git_clone_tool,
     extract_repository_details
 )

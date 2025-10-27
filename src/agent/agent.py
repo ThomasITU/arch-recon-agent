@@ -18,7 +18,7 @@ from src.agent.software_agent_state import SoftwareAgentState
 from src.agent.middleware.planning import PersistentPlanningMiddleware
 
 from src.agent.tools.drawing import get_drawing_tools
-from src.agent.tools.github import load_extracted_repository
+from src.agent.tools.git.github import load_extracted_repository
 from src.agent.tools.human_in_the_loop.config import DefaultInterruptConfig
 from src.agent.tools.human_in_the_loop.human_in_the_loop import (
     create_human_in_the_loop_configuration,
