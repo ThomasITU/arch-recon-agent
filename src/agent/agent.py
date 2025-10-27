@@ -7,6 +7,7 @@ import sys
 from langchain.agents.middleware import HumanInTheLoopMiddleware
 from langchain.agents import create_agent
 from langgraph.graph import StateGraph, START, END
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 
 # NECESSARY: In order to enable imports from local modules
@@ -70,4 +71,7 @@ graph_builder.add_conditional_edges(
 )
 graph_builder.add_edge("arch_recon_agent", END)
 
-agent = graph_builder.compile()
+# Use AsyncSqliteSaver for async-safe checkpoint persistence
+# This avoids blocking file I/O operations that cause errors in LangGraph
+memory = AsyncSqliteSaver.from_conn_string(".langgraph_api/checkpoints.db")
+agent = graph_builder.compile(checkpointer=memory)
