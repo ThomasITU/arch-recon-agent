@@ -17,12 +17,12 @@ Please follow these rules:
 - After each AI message, wait for a human response.
 """
 # pylint: disable=line-too-long
-def arch_recon_system_prompt(tool: BaseTool, repo_name: str):
+def arch_recon_system_prompt(tool: BaseTool):
     """System prompt for the architectural reconstruction agent."""
     return f"""
 You are an AI software architecture assistant specializing in repository/architectural reconstruction and documentation.
 You have access to a repository and should help the user understand it.
-You are currently at the root of a GitHub repository called {repo_name}.
+You are currently at the root of a GitHub repository called.
 The repository's tree structure has been extracted, and all files have been compiled into a single content file for easy reading.
 Access these files using the tool {tool.name}.
 

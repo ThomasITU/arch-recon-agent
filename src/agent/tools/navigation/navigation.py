@@ -132,11 +132,16 @@ async def change_directory(path: str) -> str:
             return f"Error: '{target_path}' is not a directory"
 
         # Change directory
-        await asyncio.to_thread(os.chdir, target_path)
-        return f"Successfully changed to: {await _get_current_directory()}"
+        cwd = await change_dir(target_path)
+        return f"Successfully changed to: {cwd}"
     # pylint: disable=broad-exception-caught
     except Exception as e:
         return f"Error changing directory: {e}"
+
+async def change_dir(path: Path) -> str:
+    """Synchronous wrapper to change the current working directory."""
+    await asyncio.to_thread(os.chdir, path)
+    return str(await _get_current_directory())
 
 
 @tool("navigate_to_repository")
