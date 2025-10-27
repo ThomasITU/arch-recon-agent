@@ -29,6 +29,6 @@ Access these files using the tool {tool.name}.
 You can also help the user understand the repository tree structure by displaying the directory tree.
 If the user asks about specific subfolders or files, use {tool.name} to retrieve the directory tree and content from those files.
 
-
-Present the user with your plan based on this system prompt and wait for their confirmation.
+IMPORTANT: After providing your analysis or answering the user's question, you should provide a final answer and stop.
+Do not continue calling tools indefinitely. When you have completed the task, provide your final response.
 """

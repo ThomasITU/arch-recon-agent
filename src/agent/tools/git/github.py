@@ -18,8 +18,8 @@ from langchain_core.tools import InjectedToolCallId
 from langgraph.types import Command
 
 
-from src.agent.tools.navigation import resolve_repository_path
 from src.agent.tools.navigation.util import normalize_path
+from src.agent.tools.navigation.config import REPOSITORIES_DIR, AGENT_WORKSPACE_BASE_PATH
 from .config import GITINGEST_DEFAULT_OUTPUT_LOCATION
 from .gitingest_helpers import ingest_local_non_blocking
 
@@ -44,7 +44,7 @@ async def git_clone(
     """
     try:
         # Ensure repositories/ root exists
-        repo_dir = await resolve_repository_path("")  # Use navigation module to get path
+        repo_dir = AGENT_WORKSPACE_BASE_PATH / REPOSITORIES_DIR
 
         # Full destination path inside repositories/
         repo_root = Path(repo_dir)
@@ -83,7 +83,6 @@ async def git_clone(
 @tool("git_clone")
 async def git_clone_tool(
     repo_url: str,
-    dest: str,
     tool_call_id: Annotated[str, InjectedToolCallId],
     branch: Optional[str] = None,
     overwrite: bool = False,
@@ -93,12 +92,15 @@ async def git_clone_tool(
 
     Args:
         repo_url: HTTPS or SSH URL of the repository.
-        dest: Name of the destination folder for the clone inside ./repositories/.
         branch: Optional branch to check out.
         overwrite: If True, overwrite existing destination folder.
     Returns:
         A dict with success (bool), dest (str), and error/stdout messages.
     """
+    dest = repo_url.split("/")[-1]
+    if dest.endswith('.git'):
+        dest = dest.replace('.git', '')
+
     result = await git_clone(repo_url, dest, branch, overwrite)
 
     if result["success"]:
@@ -118,8 +120,7 @@ async def git_clone_tool(
 
 
 async def extract_repo_details(
-    local_repository_path: str,
-    output_path: str = GITINGEST_DEFAULT_OUTPUT_LOCATION,
+    local_repository_path: str
 ) -> Dict[str, Any]:
     """
     Core implementation to extract and ingest a Git repository into a readable LLM format.
@@ -169,23 +170,21 @@ async def extract_repo_details(
 
         extraction = {"summary": summary, "tree": tree, "content": content}
 
-        if output_path is not None:
-            # Save the output file in the repository folder
-            output_file_path = os.path.join(path, output_path)
-            await asyncio.to_thread(
-                _write_json_file,
-                output_file_path,
-                extraction
-            )
-            return {
-                "success": True,
-                "output_file_path": output_file_path,
-                "tree": tree,
-                "summary": summary,
-                "content": content
-            }
 
-        return {"success": False, "error": "No output path provided."}
+        # Save the output file in the repository folder
+        output_file_path = os.path.join(path, GITINGEST_DEFAULT_OUTPUT_LOCATION)
+        await asyncio.to_thread(
+            _write_json_file,
+            output_file_path,
+            extraction
+        )
+        return {
+            "success": True,
+            "output_file_path": output_file_path,
+            "tree": tree,
+            "summary": summary,
+            "content": content
+        }
     except PermissionError as e:
         return {"success": False, "error": f"Permission denied: {e}"}
     except (OSError, FileNotFoundError, NoSuchPathError, json.JSONDecodeError) as e:
@@ -196,7 +195,6 @@ async def extract_repo_details(
 async def extract_repository_details(
     local_repository_path: str,
     tool_call_id: Annotated[str, InjectedToolCallId],
-    output_path: str = GITINGEST_DEFAULT_OUTPUT_LOCATION,
 ) -> Dict[str, Any] | Command:
     """
     Extract and ingest a Git repository (local or remote) into a readable LLM format.
@@ -209,7 +207,7 @@ async def extract_repository_details(
     Returns:
         path to a JSON dict with summary (str), tree (str), and content (str) of the repository.
     """
-    result = await extract_repo_details(local_repository_path, output_path)
+    result = await extract_repo_details(local_repository_path)
 
     if result["success"]:
         return Command(update={

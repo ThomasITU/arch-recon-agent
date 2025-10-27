@@ -16,6 +16,7 @@ from src.agent.git_clone_agent import create_git_clone_agent
 from src.agent.prompt import arch_recon_system_prompt
 from src.agent.software_agent_state import SoftwareAgentState
 from src.agent.middleware.planning import PersistentPlanningMiddleware
+from src.agent.middleware.messages import clear_message
 
 from src.agent.tools.drawing import get_drawing_tools
 from src.agent.tools.git.github import load_extracted_repository
@@ -50,21 +51,18 @@ arch_recon_agent = create_agent(
     tools=tools,
     system_prompt=arch_recon_system_prompt(load_extracted_repository),
     middleware=[HumanInTheLoopMiddleware(interrupt_on=tool_interrupt_configuration),
-                PersistentPlanningMiddleware()],
-    name="arch_recon_agent",
+                PersistentPlanningMiddleware(), clear_message]
 )
 
-print(f"arch_recon_agent name: {arch_recon_agent.get_name()}")
-print(f"git_clone_agent name: {git_clone_agent.get_name()}")
 graph_builder = StateGraph(SoftwareAgentState)
 graph_builder.add_node("git_clone_agent", git_clone_agent)
 graph_builder.add_node("arch_recon_agent", arch_recon_agent)
 
 graph_builder.add_edge(START, "git_clone_agent")
+
 graph_builder.add_conditional_edges(
     "git_clone_agent",
-    lambda state: "arch_recon_agent" if state.get("has_extracted_repo")
-        else END,
+    lambda state: "arch_recon_agent" if state.get("has_extracted_repo") else END,
     {
         "arch_recon_agent": "arch_recon_agent",
         END: END

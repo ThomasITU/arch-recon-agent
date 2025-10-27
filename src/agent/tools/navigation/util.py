@@ -67,7 +67,7 @@ def normalize_path(path: str, base_path: Optional[str] = None) -> Path:
     # No overlap found - simple join
     return Path(base_path).joinpath(path).resolve()
 
-async def get_workspace_root() -> Path:
+def get_workspace_root() -> Path:
     """Get workspace root directory from environment variable."""
     # Load .env file if it exists
     load_dotenv()
