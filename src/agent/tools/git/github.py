@@ -10,37 +10,38 @@ from typing import Optional, Dict, Any, Union, Annotated
 
 from git import Repo, GitCommandError
 from git.exc import NoSuchPathError, InvalidGitRepositoryError
+from gitingest.config import MAX_FILE_SIZE
+
 from langchain.tools import tool
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import InjectedToolCallId
 from langgraph.types import Command
-from gitingest.config import MAX_FILE_SIZE
+
 
 from src.agent.tools.navigation import resolve_repository_path
+from src.agent.tools.navigation.util import normalize_path
 from .config import GITINGEST_DEFAULT_OUTPUT_LOCATION
-from .gitingest_helpers import ingest_local_non_blocking, normalize_path
+from .gitingest_helpers import ingest_local_non_blocking
 
 
-@tool("git_clone")
-async def git_clone_tool(
+async def git_clone(
     repo_url: str,
     dest: str,
-    tool_call_id: Annotated[str, InjectedToolCallId],
     branch: Optional[str] = None,
     overwrite: bool = False,
 ) -> Union[Dict[str, Any], Command]:
     """
-    Clone a Git repository into ./repositories/{dest}.
+    Core implementation to clone a Git repository.
 
     Args:
         repo_url: HTTPS or SSH URL of the repository.
         dest: Name of the destination folder for the clone inside ./repositories/.
         branch: Optional branch to check out.
         overwrite: If True, overwrite existing destination folder.
-    Returns:
-        A dict with success (bool), dest (str), and error/stdout messages.
-    """
 
+    Returns:
+        Dict with success status, destination path, and error if any.
+    """
     try:
         # Ensure repositories/ root exists
         repo_dir = await resolve_repository_path("")  # Use navigation module to get path
@@ -69,40 +70,67 @@ async def git_clone_tool(
         await asyncio.to_thread(os.makedirs, full_dest, exist_ok=True)
         await asyncio.to_thread(Repo.clone_from, repo_url, full_dest, **kwargs)
 
-        return Command(update={
-            "messages": [ToolMessage(content=f"Successfully cloned repository {repo_url}\
-                                      to {str(full_dest)}", tool_call_id=tool_call_id)],
-            "repositories": {
-                str(full_dest): {
-                    "path": str(full_dest),
-                    "url": repo_url,
-                    "extracted_content_path": None,
-                    "tree_structure": None,
-                    "summary": None
-                }
-            }
-        })
+        return {
+            "success": True,
+            "dest": str(full_dest),
+            "path": str(full_dest),
+            "url": repo_url
+        }
     except (GitCommandError, NoSuchPathError, InvalidGitRepositoryError) as e:
         return {"success": False, "dest": dest, "error": str(e)}
 
-@tool("extract_git_repository_details_to_file")
-async def extract_repository_details(
-    local_repository_path: str,
+
+@tool("git_clone")
+async def git_clone_tool(
+    repo_url: str,
+    dest: str,
     tool_call_id: Annotated[str, InjectedToolCallId],
-    output_path: str = GITINGEST_DEFAULT_OUTPUT_LOCATION,
-) -> Union[Dict[str, Any], Command]:
+    branch: Optional[str] = None,
+    overwrite: bool = False,
+) -> Dict[str, Any] | Command:
     """
-    Extract and ingest a Git repository (local or remote) into a readable LLM format.
+    Clone a Git repository into ./repositories/{dest}.
+
+    Args:
+        repo_url: HTTPS or SSH URL of the repository.
+        dest: Name of the destination folder for the clone inside ./repositories/.
+        branch: Optional branch to check out.
+        overwrite: If True, overwrite existing destination folder.
+    Returns:
+        A dict with success (bool), dest (str), and error/stdout messages.
+    """
+    result = await git_clone(repo_url, dest, branch, overwrite)
+
+    if result["success"]:
+        return Command(update={
+            "messages": [ToolMessage(
+                content=f"Successfully cloned repository {repo_url} to {result['dest']}",
+                tool_call_id=tool_call_id
+            )],
+            "repositories": {
+                result["dest"]: {
+                    "path": result["path"],
+                    "url": result["url"],
+                }
+            }
+        })
+    return result
+
+
+async def extract_repo_details(
+    local_repository_path: str,
+    output_path: str = GITINGEST_DEFAULT_OUTPUT_LOCATION,
+) -> Dict[str, Any]:
+    """
+    Core implementation to extract and ingest a Git repository into a readable LLM format.
 
     Args:
         local_repository_path: Path to a local repository directory.
-        github_url: HTTPS URL of a remote GitHub repository.
-        output_path: Output path for the extraction
-            (default: "extract_repository_details.json" (GITINGEST_DEFAULT_OUTPUT_LOCATION),
-    Returns:
-        path to a JSON dict with summary (str), tree (str), and content (str) of the repository.
-    """
+        output_path: Output path for the extraction (default: "{extract_repository_details.json}).
 
+    Returns:
+        Dict with success status, output file path, tree, summary, and error if any.
+    """
     try:
         exclude_patterns = {
             "*.pyc",
@@ -123,12 +151,12 @@ async def extract_repository_details(
         }
         # Get current working directory in a non-blocking way
         cwd = await asyncio.to_thread(os.getcwd)
-        path = normalize_path(local_repository_path, cwd)
+        path = str(normalize_path(local_repository_path, cwd))
 
         if not path or not os.path.exists(path) or not os.path.isdir(path):
             return {
                 "success": False,
-                "error": "local_repository_path must be provided"
+                "error": "local_repository_path must be provided and must be a valid directory"
             }
 
         # Use non-blocking ingest for local repositories
@@ -149,25 +177,56 @@ async def extract_repository_details(
                 output_file_path,
                 extraction
             )
-            return Command(update={
-                "messages": [ToolMessage(content=f"Successfully extracted repository details to \
-                                         {output_file_path}",
-                                         tool_call_id=tool_call_id)],
-                "repositories": {
-                    local_repository_path: {
-                        "extracted_content_path": output_file_path,
-                        "tree_structure": tree,
-                        "summary": summary
-                    }
-                }
-            })
+            return {
+                "success": True,
+                "output_file_path": output_file_path,
+                "tree": tree,
+                "summary": summary,
+                "content": content
+            }
 
-        return {"success": False, "data": "No output path provided."}
-
+        return {"success": False, "error": "No output path provided."}
     except PermissionError as e:
         return {"success": False, "error": f"Permission denied: {e}"}
     except (OSError, FileNotFoundError, NoSuchPathError, json.JSONDecodeError) as e:
         return {"success": False, "error": str(e)}
+
+
+@tool("extract_git_repository_details_to_file")
+async def extract_repository_details(
+    local_repository_path: str,
+    tool_call_id: Annotated[str, InjectedToolCallId],
+    output_path: str = GITINGEST_DEFAULT_OUTPUT_LOCATION,
+) -> Dict[str, Any] | Command:
+    """
+    Extract and ingest a Git repository (local or remote) into a readable LLM format.
+
+    Args:
+        local_repository_path: Path to a local repository directory.
+        github_url: HTTPS URL of a remote GitHub repository.
+        output_path: Output path for the extraction
+            (default: "extract_repository_details.json" (GITINGEST_DEFAULT_OUTPUT_LOCATION),
+    Returns:
+        path to a JSON dict with summary (str), tree (str), and content (str) of the repository.
+    """
+    result = await extract_repo_details(local_repository_path, output_path)
+
+    if result["success"]:
+        return Command(update={
+            "messages": [ToolMessage(
+                content=f"Successfully extracted repository details to \
+                    {result['output_file_path']}",
+                tool_call_id=tool_call_id
+            )],
+            "repositories": {
+                local_repository_path: {
+                    "extracted_content_path": result["output_file_path"],
+                    "tree_structure": result["tree"],
+                    "summary": result["summary"]
+                }
+            }
+        })
+    return result
 
 def _write_json_file(file_path: str, data: Dict[str, Any]) -> None:
     """Helper function to write JSON data to a file."""

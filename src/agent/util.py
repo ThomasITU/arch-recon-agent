@@ -1,20 +1,17 @@
 """src.agent.util - utilities for the software agent."""
+from pathlib import Path
 from typing import Annotated, Optional, cast
 
+from git.exc import NoSuchPathError, InvalidGitRepositoryError, GitCommandError
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import InjectedToolCallId, InjectedToolArg, tool
 from langgraph.types import Command
 
 from src.agent.software_agent_state import SoftwareAgentState
-from src.agent.tools.navigation.util import get_workspace_root
-from src.agent.tools.git.github import (
-    git_clone_tool,
-    extract_repository_details
-)
-from src.agent.tools.navigation import (
-    change_directory,
-    navigate_to_repository,
-)
+from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH, REPOSITORIES_DIR
+from src.agent.tools.navigation.navigation import change_dir
+from src.agent.tools.git.github import git_clone, extract_repo_details
+
 
 @tool("prepare_workspace")
 async def prepare_workspace(
@@ -30,6 +27,9 @@ async def prepare_workspace(
 
     Args:
         repo_url: URL of the git repository to clone.
+        tool_call_id: Injected tool call ID for tracking.
+        state: Optional current agent state.
+
     Returns:
         Command: LangGraph command with state updates.
     """
@@ -40,96 +40,117 @@ async def prepare_workspace(
                 "diagrams": {}
             })
 
-        # Check if repository already prepared using state with safe defaults
-        has_extracted = state.get("has_extracted_repo", False)
-        repositories = state.get("repositories", {})
-
         repo_name = repo_url.split("/")[-1].replace('.git', '')
-        if has_extracted and repo_name in repositories:
-            return _repository_already_prepared_response(
-                repo_name,
-                repositories[repo_name],
-                tool_call_id
-                )
 
-        workspace = str(await get_workspace_root())
+        # Check if repository already prepared
+        if early_return := _check_repo_already_prepared(state, repo_name, tool_call_id):
+            return early_return
 
-        status_extract = None
-        steps = _setup_steps(repo_name, repo_url, workspace)
-        # Execute all steps in sequence - early return on any error
-        for step_name, operation in steps:
-            result, error = await _execute_async_step(step_name, operation, tool_call_id)
+        # Step 1: Navigate to workspace
+        workspace_path = AGENT_WORKSPACE_BASE_PATH
+        await change_dir(workspace_path)
 
-            if error:
-                return error
+        # Step 2: Clone the repository using git_clone implementation
+        clone_result = await git_clone(
+            repo_url=repo_url,
+            dest=repo_name,
+            branch=None,
+            overwrite=False
+        )
 
-            # Keep the last result (extract_repository_details)
-            if step_name == "Extract repository details":
-                status_extract = result
+        if not clone_result["success"]:
+            # Check if it's an "already exists" error (not a real failure)
+            if(clone_result := _repo_already_exists(
+                clone_result, repo_url, repo_name, workspace_path)):
+                pass
+            else:
+                return Command(update={
+                    "messages": [ToolMessage(
+                        content=f"Failed to clone repository: {clone_result.get('error')}",
+                        tool_call_id=tool_call_id
+                    )]
+                })
 
-        # Build repository state data (status_extract is guaranteed to be set at this point)
-        assert status_extract is not None, "Extract step should have populated status_extract"
-        repo_path = f"agent_workspace/repositories/{repo_name}"
-        return _create_command_response(
-            f"Successfully prepared repository '{repo_name}'",
-            tool_call_id,
-            has_extracted_repo=True,
-            repositories={
+        # Step 3: Navigate to the repository
+        repo_path = Path(clone_result["dest"])
+        await change_dir(repo_path)
+
+        # Step 4: Extract repository details using extract_repo_details implementation
+        extract_result = await extract_repo_details(
+            local_repository_path=str(repo_path),
+            output_path="extract_repository_details.json"
+        )
+
+        if not extract_result["success"]:
+            return Command(update={
+                "messages": [ToolMessage(
+                    content=f"Failed to extract repository details: {extract_result.get('error')}",
+                    tool_call_id=tool_call_id
+                )]
+            })
+
+        # Build repository state data
+        repo_path_str = f"{REPOSITORIES_DIR}/{repo_name}"
+
+        return Command(update={
+            "messages": [ToolMessage(
+                content=f"Successfully prepared repository '{repo_name}'",
+                tool_call_id=tool_call_id
+            )],
+            "has_extracted_repo": True,
+            "repositories": {
                 repo_name: {
-                    "path": repo_path,
+                    "path": repo_path_str,
                     "url": repo_url,
-                    "extracted_content_path": status_extract.get("output_file_path"),
-                    "tree_structure": status_extract.get("tree"),
-                    "summary": status_extract.get("summary")
+                    "extracted_content_path": extract_result["output_file_path"],
+                    "tree_structure": extract_result["tree"],
+                    "summary": extract_result["summary"]
                 }
             }
-        )
+        })
+    except (GitCommandError, NoSuchPathError, InvalidGitRepositoryError) as e:
+        return Command(update={
+            "messages": [ToolMessage(
+                content=f"Git error preparing workspace: {str(e)}",
+                tool_call_id=tool_call_id
+            )]
+        })
     # pylint: disable=broad-exception-caught
     except Exception as e:
-        return _create_command_response(
-            f"Error preparing workspace: {str(e)}",
-            tool_call_id
-        )
+        return Command(update={
+            "messages": [ToolMessage(
+                content=f"Error preparing workspace: {str(e)}",
+                tool_call_id=tool_call_id
+            )]
+        })
 
-def _setup_steps(repo_name: str, repo_url: str, workspace: str):
-    """Helper to setup the steps for preparing the workspace."""
-    return [
-        ("Change directory to workspace", lambda: change_directory.ainvoke({"path": workspace})),
-        ("Git clone", lambda: git_clone_tool.ainvoke({"repo_url": repo_url, "dest": repo_name})),
-        ("Navigate to repository",
-            lambda: navigate_to_repository.ainvoke({"repo_name": repo_name})),
-        ("Extract repository details",
-            lambda: extract_repository_details.ainvoke({
-                "local_repository_path": f"agent_workspace/repositories/{repo_name}"})),
-    ]
-
-def _repository_already_prepared_response(
+def _check_repo_already_prepared(
+    state: SoftwareAgentState,
     repo_name: str,
-    repo_data: dict,
     tool_call_id: str
-) -> Command:
-    """Create a response indicating the repository is already prepared."""
-    return _create_command_response(
-        f"Repository '{repo_name}' already prepared at {repo_data.get('path')}",
-        tool_call_id
-    )
+) -> Optional[Command]:
+    """Check if repository is already prepared in the state."""
+    has_extracted = state.get("has_extracted_repo", False)
+    repositories = state.get("repositories", {})
 
-def _create_command_response(
-    content: str,
-    tool_call_id: str,
-    **state_updates
-) -> Command:
-    """Helper to create a Command response with consistent structure."""
-    return Command(update={
-        "messages": [ToolMessage(content=content, tool_call_id=tool_call_id)],
-        **state_updates
-    })
+    if has_extracted and repo_name in repositories:
+        return Command(update={
+            "messages": [ToolMessage(
+                content=f"Repository '{repo_name}' already prepared at \
+                    {repositories[repo_name].get('path')}",
+                tool_call_id=tool_call_id
+            )]
+        })
+    return None
 
-async def _execute_async_step(step_name: str, operation, tool_call_id: str):
-    """Execute an async step and return either the result or an error Command."""
-    result = await operation()
-    if not result.get("success"):
-        error = result.get('error', 'Unknown error')
-        error_command = _create_command_response(f"{step_name} failed: {error}", tool_call_id)
-        return None, error_command
-    return result, None
+def _repo_already_exists(clone_result: dict, repo_url: str, repo_name: str, workspace_path: Path):
+    """Check if the repository already exists in the workspace."""
+    if "already exists" in clone_result.get("error", ""):
+        full_dest = workspace_path / REPOSITORIES_DIR / repo_name
+        clone_result = {
+            "success": True,
+            "dest": str(full_dest),
+            "path": str(full_dest),
+            "url": repo_url,
+        }
+    return clone_result

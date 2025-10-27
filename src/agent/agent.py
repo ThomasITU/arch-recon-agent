@@ -48,7 +48,7 @@ tool_interrupt_configuration = create_human_in_the_loop_configuration(tools)
 arch_recon_agent = create_agent(
     MODEL,
     tools=tools,
-    system_prompt=arch_recon_system_prompt(load_extracted_repository, "kitty"),
+    system_prompt=arch_recon_system_prompt(load_extracted_repository),
     middleware=[HumanInTheLoopMiddleware(interrupt_on=tool_interrupt_configuration),
                 PersistentPlanningMiddleware()],
     name="arch_recon_agent",
