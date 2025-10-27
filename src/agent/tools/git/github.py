@@ -120,8 +120,7 @@ async def git_clone_tool(
                 }
             }
         })
-    else:
-        return result
+    return result
 
 
 async def extract_repo_details(
@@ -197,7 +196,6 @@ async def extract_repo_details(
             }
 
         return {"success": False, "error": "No output path provided."}
-
     except PermissionError as e:
         return {"success": False, "error": f"Permission denied: {e}"}
     except (OSError, FileNotFoundError, NoSuchPathError, json.JSONDecodeError) as e:
@@ -238,8 +236,7 @@ async def extract_repository_details(
                 }
             }
         })
-    else:
-        return result
+    return result
 
 def _write_json_file(file_path: str, data: Dict[str, Any]) -> None:
     """Helper function to write JSON data to a file."""
