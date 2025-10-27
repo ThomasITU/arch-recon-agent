@@ -1,4 +1,5 @@
 """Navigation tools for the agent to interact with the filesystem."""
+import asyncio
 import os
 from pathlib import Path
 from typing import List
@@ -85,20 +86,26 @@ def _find_files(path: str = ".", keyword: str = "", recursive: bool = True) -> L
 
 @tool("get_current_directory")
 @enforce_workspace_boundary
-def get_current_directory() -> str:
+async def get_current_directory() -> str:
     """Return the current working directory path."""
-    return os.getcwd()
+    return str(await _get_current_directory())
+
+
+async def _get_current_directory() -> Path:
+    """Return the current working directory path asynchronously."""
+    cwd = await asyncio.to_thread(Path.cwd)
+    return cwd
 
 
 @tool("change_directory")
 @enforce_workspace_boundary
-def change_directory(path: str) -> str:
+async def change_directory(path: str) -> str:
     """Change the current working directory with path resolution and safety checks.
 
     Supports absolute paths, relative paths, and repository names.
     """
     try:
-        current_dir = Path.cwd()
+        current_dir = await _get_current_directory()
 
         # Resolve the target path
         if Path(path).is_absolute():
@@ -125,8 +132,8 @@ def change_directory(path: str) -> str:
             return f"Error: '{target_path}' is not a directory"
 
         # Change directory
-        os.chdir(target_path)
-        return f"Successfully changed to: {os.getcwd()}"
+        await asyncio.to_thread(os.chdir, target_path)
+        return f"Successfully changed to: {await _get_current_directory()}"
     # pylint: disable=broad-exception-caught
     except Exception as e:
         return f"Error changing directory: {e}"
@@ -134,7 +141,7 @@ def change_directory(path: str) -> str:
 
 @tool("navigate_to_repository")
 @enforce_workspace_boundary
-def navigate_to_repository(repo_name: str) -> str:
+async def navigate_to_repository(repo_name: str) -> str:
     """Navigate directly to a specific repository in the workspace."""
     try:
         repo_path = resolve_repository_path(repo_name)
@@ -145,8 +152,9 @@ def navigate_to_repository(repo_name: str) -> str:
         if not repo_path.is_dir():
             return f"Error: '{repo_path}' is not a directory"
 
-        os.chdir(repo_path)
-        return f"Successfully navigated to repository: {os.getcwd()}"
+        await asyncio.to_thread(os.chdir, repo_path)
+
+        return f"Successfully navigated to repository: {await _get_current_directory()}"
     # pylint: disable=broad-exception-caught
     except Exception as e:
         return f"Error navigating to repository: {e}"

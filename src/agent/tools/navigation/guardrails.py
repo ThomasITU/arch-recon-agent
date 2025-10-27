@@ -1,5 +1,6 @@
 """Guardrails to enforce workspace boundaries on navigation and file management functions."""
 import os
+import asyncio
 from typing import Callable, Any
 from functools import wraps
 from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH
@@ -13,9 +14,33 @@ def enforce_workspace_boundary(func: Callable) -> Callable:
     it fails and returns the agent to the workspace root.
     """
     @wraps(func)
-    def wrapper(*args, **kwargs) -> Any:
+    async def async_wrapper(*args, **kwargs) -> Any:
         try:
-            # Check we are in the workspacebefore executing the function
+            # Check we are in the workspace before executing the function
+            if (error_msg := await _reset_to_workspace_root_if_outside_async()):
+                return error_msg
+
+            # Execute the function
+            result = await func(*args, **kwargs)
+
+            # Check we are in the workspace again after execution
+            if (error_msg := await _reset_to_workspace_root_if_outside_async()):
+                return error_msg
+            return result
+        # pylint: disable=broad-exception-caught
+        except Exception as e:
+            # On any error, ensure we're in a safe location
+            try:
+                if (error_msg := await _reset_to_workspace_root_if_outside_async()):
+                    return error_msg
+            except Exception:
+                pass
+            return f"Error: {e}"
+
+    @wraps(func)
+    def sync_wrapper(*args, **kwargs) -> Any:
+        try:
+            # Check we are in the workspace before executing the function
             if (error_msg := _reset_to_workspace_root_if_outside()):
                 return error_msg
 
@@ -36,7 +61,19 @@ def enforce_workspace_boundary(func: Callable) -> Callable:
                 pass
             return f"Error: {e}"
 
-    return wrapper
+    # Return the appropriate wrapper based on whether the function is async
+    if asyncio.iscoroutinefunction(func):
+        return async_wrapper
+    return sync_wrapper
+
+async def _reset_to_workspace_root_if_outside_async() -> str | None:
+    error_message = f"Error: Operation is outside the agent workspace. \
+    Returned to root: {AGENT_WORKSPACE_BASE_PATH}"
+    current_dir = await asyncio.to_thread(os.getcwd)
+    if not _is_within_workspace(current_dir):
+        await asyncio.to_thread(os.chdir, AGENT_WORKSPACE_BASE_PATH)
+        return error_message
+    return None
 
 def _reset_to_workspace_root_if_outside() -> str | None:
     error_message = f"Error: Operation is outside the agent workspace. \

@@ -1,8 +1,9 @@
 """Constants and configurations for the agent tools."""
 from .util import get_workspace_root
 
-REPOSITORIES_DIR = "repositories"
+ENCODING = "utf-8"
 
+REPOSITORIES_DIR = "repositories"
 TEMP_DIR = f"temp/{REPOSITORIES_DIR}"
 LOGS_DIR = "logs"
 
