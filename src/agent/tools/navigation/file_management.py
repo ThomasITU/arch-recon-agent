@@ -1,7 +1,9 @@
 """File management tools for the agent."""
+import os
+from asyncio import to_thread
 from pathlib import Path
 from langchain.tools import tool
-from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH
+from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH, ENCODING
 from src.agent.tools.navigation.guardrails import enforce_workspace_boundary
 
 
@@ -39,11 +41,42 @@ def make_directory(dirname: str, path: Path = AGENT_WORKSPACE_BASE_PATH) -> dict
 
 @tool("read_file")
 @enforce_workspace_boundary
-def read_file(file_path: str) -> str:
+async def read_file_tool(file_path: str) -> str:
     """Read the contents of a file."""
     try:
-        with open(file_path, 'r', encoding='utf-8') as file:
-            return file.read()
+        return await read_file_async(file_path)
     # pylint: disable=broad-exception-caught
     except Exception as e:
         return f"Error reading file {file_path}: {e}"
+
+async def read_file_async(file_path: str) -> str:
+    """Asynchronous wrapper for reading file content."""
+    return await to_thread(read_file, file_path)
+
+def read_file(file_path: str) -> str:
+    """Helper function to read file content."""
+    with open(file_path, "r", encoding=ENCODING) as file:
+        return file.read()
+
+async def write_file_async(
+        file_path: str,
+        content: str | bytes,
+        mode: str = "w",
+        encoding: str | None = ENCODING,
+        overwrite: bool = False
+) -> str | None:
+    """Asynchronous wrapper for writing file content."""
+    exists = await to_thread(os.path.exists, file_path)
+    if not overwrite and exists:
+        return f"Error: File {file_path} already exists."
+
+    await to_thread(write_file, file_path, content, mode, encoding)
+
+def write_file(file_path: str,
+               content: str | bytes,
+               mode: str = "w",
+               encoding: str | None = ENCODING
+):
+    """Helper function to write file content."""
+    with open(file_path, mode, encoding=encoding) as file:
+        file.write(content)

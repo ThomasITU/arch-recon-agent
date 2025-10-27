@@ -16,9 +16,9 @@ from src.agent.tools.drawing.draw_uml import (
 from tests.uml_examples import UML_DIAGRAMS
 
 
-
 @pytest.mark.parametrize("uml_content, diagram_type", UML_DIAGRAMS)
-def test_create_uml_saves_file_to_path(uml_content, diagram_type):
+@pytest.mark.asyncio
+async def test_create_uml_saves_file_to_path(uml_content, diagram_type):
     """Test creating a valid UML diagram with different content types."""
     with tempfile.TemporaryDirectory() as temp_dir:
         name = f"Test {diagram_type.replace('_', ' ').title()}"
@@ -26,11 +26,12 @@ def test_create_uml_saves_file_to_path(uml_content, diagram_type):
 
         # Create UML
         tool_input = {"name": name, "diagram_content": uml_content, "path": save_path}
-        result = create_uml_diagram.invoke(tool_input)
+        result = await create_uml_diagram.ainvoke(tool_input)
         assert result == save_path
         assert os.path.exists(save_path)
 
-def test_create_invalid_uml():
+@pytest.mark.asyncio
+async def test_create_invalid_uml():
     """Test creating an invalid UML diagram returns an error message."""
     with tempfile.TemporaryDirectory() as temp_dir:
         name = "Test Diagram"
@@ -41,14 +42,14 @@ def test_create_invalid_uml():
         save_path = os.path.join(temp_dir, "test_invalid.puml")
 
         tool_input = {"name": name, "diagram_content": uml_text_invalid, "path": save_path}
-        result = create_uml_diagram.invoke(tool_input)
+        result = await create_uml_diagram.ainvoke(tool_input)
         assert "Error" in result
         assert not os.path.exists(save_path)  # Should not create file for invalid UML
 
-
 @pytest.mark.parametrize("uml_content, diagram_type", UML_DIAGRAMS)
 @pytest.mark.parametrize("format_type", get_args(ExportFormats))
-def test_export_uml_to_exportable_formats(uml_content, diagram_type, format_type):
+@pytest.mark.asyncio
+async def test_export_uml_to_exportable_formats(uml_content, diagram_type, format_type):
     """Test exporting UML to different formats with various content types."""
     with tempfile.TemporaryDirectory() as temp_dir:
         save_path = os.path.join(temp_dir, f"test_{diagram_type}.puml")
@@ -62,32 +63,35 @@ def test_export_uml_to_exportable_formats(uml_content, diagram_type, format_type
         export_input = {"file_path": save_path,
                         "output_path": output_path,
                         "format_type": format_type}
-        export_result = export_uml.invoke(export_input)
+        export_result = await export_uml.ainvoke(export_input)
         assert export_result == output_path
         assert os.path.exists(output_path)
 
 @pytest.mark.parametrize("uml_content, _", UML_DIAGRAMS)
 @pytest.mark.parametrize("format_type", get_args(ExportFormats))
-def test_export_uml_in_memory(uml_content, _, format_type):
+@pytest.mark.asyncio
+async def test_export_uml_in_memory(uml_content, _, format_type):
     """Test exporting UML to in-memory content."""
 
     # Export without output_path (in-memory)
-    result = _export_uml(uml_content, format_type=format_type)
+    result = await _export_uml(uml_content, format_type=format_type)
 
     assert isinstance(result, str)
     assert result == SUCCESS_STATUS_CODE
     # If valid, should not contain Error
     assert "Error" not in result
 
-def test_validate_uml_valid():
+@pytest.mark.asyncio
+async def test_validate_uml_valid():
     """Test validating valid UML."""
     valid_uml = "@startuml\nAlice -> Bob\n@enduml"
-    result = _validate_uml(valid_uml)
+    result = await _validate_uml(valid_uml)
     assert result is None
 
-def test_validate_uml_invalid_content():
+@pytest.mark.asyncio
+async def test_validate_uml_invalid_content():
     """Test validating invalid UML."""
     invalid_uml = "@startuml\nAlice Bob Hello\n@enduml"
-    result = _validate_uml(invalid_uml)
+    result = await _validate_uml(invalid_uml)
     assert isinstance(result, str)
     assert "Error" in result
