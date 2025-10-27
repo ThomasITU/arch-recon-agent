@@ -3,9 +3,18 @@
 """
 import os
 import json
-from typing import Dict, Any, List
+from typing import Dict, Any, List,Annotated
 from pydantic import BaseModel
-from langchain.tools import tool
+from langchain.tools import tool, InjectedToolArg
+from src.agent.tools.config import ARCHLENS_CONFIG_FILE
+from src.agent.tools.navigation.config import REPOSITORIES_DIR
+from src.agent.tools.drawing.config import (
+    DEFAULT_OUTPUT_FORMAT,
+    PLANTUML_SERVER_URL,
+    VALIDATION_OUTPUT_FORMAT,
+    PLANTUML_SERVER_ENV_VAR
+)
+
 
 class ArchLensConfig(BaseModel):
     """Data model for ArchLens configuration."""
@@ -14,33 +23,76 @@ class ArchLensConfig(BaseModel):
     views: Dict[str, Dict[str, List[Dict[str, Any]]]]
     saveLocation:str  = "./diagrams/"
 
-REPOSITORY_FOLDER = "repositories"
-
 @tool('run_archlens')
-def run_archlens() -> str:
+def run_archlens(diagrams_dir: Annotated[str, InjectedToolArg] = "./diagrams/") -> str:
     """"Run archLens on the current directory (should be in a repository)."""
     current_dir = os.getcwd()
-    if not os.path.exists("archlens.json"):
-        return f"archlens.json does not exist in {current_dir}.\
-            Please make sure you're in a repository directory and run init_archlens first."
+    if not os.path.exists(ARCHLENS_CONFIG_FILE):
+        return f"{ARCHLENS_CONFIG_FILE} does not exist in {current_dir}. " \
+               "Please make sure you're in a repository directory and run init_archlens first."
     try:
-        exit_code = os.system("archlens render")
-        if exit_code == 0:
-            return f"Successfully ran archLens in {current_dir}"
-        return f"archLens render failed with exit code {exit_code}"
+        errors = []
+        render_operations = _get_render_operations(diagrams_dir)
+        for format_name, output_format, post_process in render_operations:
+            if output_format:
+                os.environ[PLANTUML_SERVER_ENV_VAR] = f'{PLANTUML_SERVER_URL}/{output_format}/'
+
+            if (exit_code := _run_archlens(format_name)):
+                errors.append(f"{format_name} render failed with exit code {exit_code}")
+            elif post_process:
+                post_process()
+
+
+        if errors:
+            return f"Error: {errors}"
+        return f"Successfully ran archLens in {current_dir}"
+
     except OSError as e:
         return f"Error running archLens: {str(e)}"
+    finally:
+        os.environ[PLANTUML_SERVER_ENV_VAR] = f'{PLANTUML_SERVER_URL}/{DEFAULT_OUTPUT_FORMAT}/'
+
+def _run_archlens(format_name: str) -> int | None:
+    command = "archlens render-json" if format_name == "JSON" else "archlens render"
+    exit_code = os.system(command)
+    if exit_code != 0:
+        return exit_code
+    return None
+
+def _get_render_operations(diagrams_dir: str):
+    """Get the list of render operations for ArchLens."""
+    return [
+        ("TXT", VALIDATION_OUTPUT_FORMAT, lambda: _rename_files_in_folder(diagrams_dir,
+            new_suffix='.txt')),
+        ("SVG", 'svg', lambda: _rename_files_in_folder(diagrams_dir, new_suffix='.svg')),
+        ("JSON", None, None), # JSON doesn't need env var or renaming
+        ("PNG", DEFAULT_OUTPUT_FORMAT, None), # PNG doesn't need renaming
+    ]
+
+def _rename_files_in_folder(
+        diagrams_dir: str = "./diagrams/",
+        old_suffix: str = '.png',
+        new_suffix: str = '.txt',
+    ) -> None:
+    """Rename files in folder by replacing old_suffix with new_suffix."""
+    if os.path.exists(diagrams_dir):
+        for filename in os.listdir(diagrams_dir):
+            if filename.endswith(old_suffix):
+                old_path = os.path.join(diagrams_dir, filename)
+                new_filename = filename.replace(old_suffix, new_suffix)
+                new_path = os.path.join(diagrams_dir, new_filename)
+                os.rename(old_path, new_path)
 
 @tool('init_archlens')
 def init_archlens() -> str:
     """"Initialize archLens in the current directory (should be in a repository)."""
     current_dir = os.getcwd()
     # Check if we're in what looks like a repository directory
-    if not (REPOSITORY_FOLDER in current_dir or os.path.exists(".git")):
+    if not (REPOSITORIES_DIR in current_dir or os.path.exists(".git")):
         return f"Current directory ({current_dir}) doesn't appear to be a repository. \
               Please navigate to a repository first."
-    if os.path.exists("archlens.json"):
-        return f"archlens.json already exists in {current_dir}, skipping initialization."
+    if os.path.exists(ARCHLENS_CONFIG_FILE):
+        return f"{ARCHLENS_CONFIG_FILE} already exists in {current_dir}, skipping initialization."
     try:
         exit_code = os.system("archlens init")
         if exit_code == 0:
@@ -50,27 +102,29 @@ def init_archlens() -> str:
         return f"Error initializing archLens: {str(e)}"
 
 @tool('read_archlens_config_file')
-def read_archlens_config_file() -> ArchLensConfig:
+def read_archlens_config_file() -> ArchLensConfig | str:
     """"Reads the content of the archlens.json file."""
+    if not os.path.exists(ARCHLENS_CONFIG_FILE):
+        return f"{ARCHLENS_CONFIG_FILE} does not exist. Please run init_archlens first."
 
-    config_path = "archlens.json"
-    if not os.path.exists(config_path):
-        return "archlens.json does not exist. Please run init_archlens first."
-    with open('archlens.json', 'r', encoding="UTF-8") as file:
-        data = json.load(file)
-    #print(json.dumps(data, indent=4))
-    arch = ArchLensConfig(**data)
-    return arch
+    try:
+        with open(ARCHLENS_CONFIG_FILE, 'r', encoding="UTF-8") as file:
+            data = json.load(file)
+        return ArchLensConfig(**data)
+    except json.JSONDecodeError as e:
+        return f"Error parsing {ARCHLENS_CONFIG_FILE}: Invalid JSON format - {str(e)}"
+    except OSError as e:
+        return f"Error reading {ARCHLENS_CONFIG_FILE}: {str(e)}"
 
 @tool('write_archLens_config_file')
 def write_archlens_config_file(arch: ArchLensConfig) -> str:
-    """"Writes content to the archlens.json file.
-            args:
-    """
-    config_path = "archlens.json"
-    with open(config_path, 'w', encoding="UTF-8") as file:
-        json.dump(arch.__dict__, file)
-    return "Wrote to config file"
+    """"Writes content to the archlens.json file."""
+    try:
+        with open(ARCHLENS_CONFIG_FILE, 'w', encoding="UTF-8") as file:
+            json.dump(arch.__dict__, file, indent=2)
+        return "Successfully wrote to config file"
+    except (OSError, json.JSONDecodeError) as e:
+        return f"Error writing to {ARCHLENS_CONFIG_FILE}: {str(e)}"
 
 @tool('create_ArchLensConfig_Object')
 def create_archlens_config_object(package_name:str, path: str, depth: int) -> ArchLensConfig:
@@ -104,7 +158,7 @@ def create_archlens_config_object(package_name:str, path: str, depth: int) -> Ar
     }
     }
 
-    archlens_object = ArchLensConfig(name='testing' ,rootFolder='zeeguu', views=views_json)
+    archlens_object = ArchLensConfig(name='testing', rootFolder='zeeguu', views=views_json)
     return archlens_object
 
 ##

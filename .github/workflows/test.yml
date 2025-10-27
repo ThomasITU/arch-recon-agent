@@ -25,6 +25,7 @@ jobs:
       - name: Run integration tests
         env:
           PLANTUML_INTEGRATION_TESTS: true
+          AGENT_WORKSPACE_BASE_PATH: "./"
         run: |
           # Start Docker daemon (usually pre-installed on ubuntu-latest)
           sudo systemctl start docker

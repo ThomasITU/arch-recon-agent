@@ -3,7 +3,7 @@ import os
 from asyncio import to_thread
 from pathlib import Path
 from langchain.tools import tool
-from src.agent.tools.navigation.config import ENCODING, AGENT_WORKSPACE_BASE_PATH
+from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH, ENCODING
 from src.agent.tools.navigation.guardrails import enforce_workspace_boundary
 
 

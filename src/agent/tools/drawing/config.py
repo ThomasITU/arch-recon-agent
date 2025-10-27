@@ -4,11 +4,13 @@ This module provides configuration settings for the drawing tools.
 from typing import Literal
 
 # PlantUML server configuration
-PLANT_UML_SERVER_URL = "http://localhost:8080"
-PLANT_UML_SERVER_ENCODING = "utf-8"
-VALIDATION_OUTPUT_FORMAT = 'txt'
+PLANTUML_SERVER_URL = "http://localhost:8080"
+PLANTUML_SERVER_ENV_VAR = "PLANTUML_SERVER_URL"
+PLANTUML_SERVER_ENCODING = "utf-8"
 DEFAULT_OUTPUT_FORMAT = 'png'
+VALIDATION_OUTPUT_FORMAT = 'txt'
 ExportFormats = Literal['png', 'svg', 'txt', 'pdf']
+
 SUCCESS_STATUS_CODE = '200'
 
 

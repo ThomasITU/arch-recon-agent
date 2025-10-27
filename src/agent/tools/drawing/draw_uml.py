@@ -9,7 +9,7 @@ from langchain.tools import tool
 from langchain_core.messages import ToolMessage
 import requests
 from src.agent.tools.drawing.config import (
-    PLANT_UML_SERVER_URL,
+    PLANTUML_SERVER_URL,
     DEFAULT_OUTPUT_FORMAT,
     VALIDATION_OUTPUT_FORMAT,
     SUCCESS_STATUS_CODE,
@@ -46,7 +46,6 @@ async def create_uml_diagram(name: str, diagram_content: str, path: str):
             }
         }
     })
-
 
 def _ensure_uml_tags(diagram_content: str, name: str) -> str:
     """Ensures the UML diagram content has proper start and end tags."""
@@ -113,7 +112,7 @@ async def _export_uml(
     uml_diagram: str,
     output_path: Optional[str] = None,
     format_type: ExportFormats = DEFAULT_OUTPUT_FORMAT,
-    server_url: str = PLANT_UML_SERVER_URL
+    server_url: str = PLANTUML_SERVER_URL
 ) -> str :
     """Exports the UML diagram to the specified format using PlantUML server asynchronously."""
     uml_content_encoded = encode(uml_diagram)

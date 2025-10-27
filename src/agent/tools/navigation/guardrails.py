@@ -74,12 +74,11 @@ def enforce_workspace_boundary(func: Callable) -> Callable:
     return sync_wrapper
 
 async def _reset_to_workspace_root_if_outside_async() -> str | None:
-    base_path = await get_agent_workspace_base_path()
     error_message = f"Error: Operation is outside the agent workspace. \
-    Returned to root: {base_path}"
+    Returned to root: {AGENT_WORKSPACE_BASE_PATH}"
     current_dir = await asyncio.to_thread(os.getcwd)
-    if not await _is_within_workspace_async(current_dir):
-        await asyncio.to_thread(os.chdir, base_path)
+    if not _is_within_workspace(current_dir):
+        await asyncio.to_thread(os.chdir, AGENT_WORKSPACE_BASE_PATH)
         return error_message
     return None
 

@@ -20,6 +20,7 @@ from src.agent.tools.navigation import resolve_repository_path
 from .config import GITINGEST_DEFAULT_OUTPUT_LOCATION
 from .gitingest_helpers import ingest_local_non_blocking, normalize_path
 
+
 @tool("git_clone")
 async def git_clone_tool(
     repo_url: str,
@@ -165,8 +166,7 @@ async def extract_repository_details(
 
     except PermissionError as e:
         return {"success": False, "error": f"Permission denied: {e}"}
-    # pylint: disable=broad-exception-caught
-    except Exception as e:
+    except (OSError, FileNotFoundError, NoSuchPathError, json.JSONDecodeError) as e:
         return {"success": False, "error": str(e)}
 
 def _write_json_file(file_path: str, data: Dict[str, Any]) -> None:
@@ -231,6 +231,5 @@ async def load_extracted_repository(
 
     except json.JSONDecodeError:
         return {"success": False, "error": "Invalid JSON format in file"}
-    # pylint: disable=broad-exception-caught
-    except Exception as e:
+    except OSError as e:
         return {"success": False, "error": f"Error loading file: {str(e)}"}
