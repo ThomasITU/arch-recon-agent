@@ -49,7 +49,7 @@ async def prepare_workspace(
 
         # Step 1: Navigate to workspace
         workspace_path = AGENT_WORKSPACE_BASE_PATH
-        change_dir(workspace_path)
+        await change_dir(workspace_path)
 
         # Step 2: Clone the repository using git_clone implementation
         clone_result = await git_clone(

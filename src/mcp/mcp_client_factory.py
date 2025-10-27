@@ -16,7 +16,7 @@ Usage:
 """
 import json
 import os
-import sys
+import asyncio
 from typing import Any, Dict, Optional, Match
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from dotenv import load_dotenv
@@ -24,11 +24,11 @@ from .utils import utils_configurations
 from .utils._sanitize import ConfigSanitizer
 
 
-def load_mcp_config(
-        path: str = utils_configurations.MCP_CONFIG_FILE,
-    ) -> Dict[str, Any]:
+async def load_mcp_config(
+    path: str = utils_configurations.MCP_CONFIG_FILE
+) -> Dict[str, Dict[str, Any]]:
     """
-    Load MCP server configuration from a JSON file.
+    Load MCP server configuration from file.
 
     Args:
         path: Path to the configuration file
@@ -36,16 +36,25 @@ def load_mcp_config(
     Returns:
         Dictionary containing the MCP server configuration
     """
-    if not os.path.exists(path):
-        with open(path, 'w', encoding='utf-8') as f:
-            json.dump({}, f)
+    exists = await asyncio.to_thread(os.path.exists, path)
+    if not exists:
+        await asyncio.to_thread(write_empty_config, path)
 
-    with open(path, 'r', encoding='utf-8') as f:
-        config = json.load(f)
-
+    content = await asyncio.to_thread(read_config_file, path)
+    config = json.loads(content)
     return config
 
-def save_mcp_config(
+def write_empty_config(path: str) -> None:
+    """Write an empty config file."""
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump({}, f)
+
+def read_config_file(path: str) -> str:
+    """Read config file content."""
+    with open(path, 'r', encoding='utf-8') as f:
+        return f.read()
+
+async def save_mcp_config(
     config: Dict[str, Dict[str, Any]],
     path: str = utils_configurations.MCP_CONFIG_FILE
 ) -> Dict[str, str]:
@@ -61,8 +70,7 @@ def save_mcp_config(
     sanitized_config = sanitizer.sanitize(config)
     leaks = sanitizer.leaks
 
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(sanitized_config, f, indent=2)
+    await asyncio.to_thread(write_config_file, path, sanitized_config)
 
     if leaks:
         unique = sorted(set(leaks))
@@ -75,8 +83,13 @@ def save_mcp_config(
 
     return {"Status": "Success", "Message": f"Configuration saved successfully at: {path}"}
 
+def write_config_file(path: str, config: Dict[str, Any]) -> None:
+    """Write config to file."""
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(config, f, indent=2)
 
-def create_mcp_client_from_config(
+
+async def create_mcp_client_from_config(
         path: str = utils_configurations.MCP_CONFIG_FILE,
         env: Optional[str] = None
     ) -> MultiServerMCPClient:
@@ -90,11 +103,11 @@ def create_mcp_client_from_config(
     Returns:
         Configured MultiServerMCPClient instance
     """
-    config = load_mcp_config(path)
-    config = _load_cfg_with_environment(config, env)
+    config = await load_mcp_config(path)
+    config = await _load_cfg_with_environment(config, env)
     return MultiServerMCPClient(config)
 
-def _load_cfg_with_environment(config: Dict[str, Any], env: Optional[str]) -> Dict[str, Any]:
+async def _load_cfg_with_environment(config: Dict[str, Any], env: Optional[str]) -> Dict[str, Any]:
     """
     Substitute environment variables in configuration strings.
 
@@ -105,7 +118,7 @@ def _load_cfg_with_environment(config: Dict[str, Any], env: Optional[str]) -> Di
     Returns:
         Configuration with environment variables resolved
     """
-    load_dotenv(env)
+    await asyncio.to_thread(load_dotenv, env)
     return _resolve(config)
 
 def _resolve(obj) -> Any:
@@ -149,16 +162,3 @@ def _replace(match: Match[str]) -> str:
     if value is None:
         raise ValueError(f"Missing environment variable: {name}")
     return value
-
-if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "--config":
-        test_config = json.loads(sys.argv[2])
-        try:
-            result = save_mcp_config(test_config)
-            print("Save successful:", result)
-            cfg = load_mcp_config()
-            print("Load successful:", cfg)
-        except ValueError as e:
-            print("Loading failed:", e)
-    else:
-        print("Usage: python mcp_client_factory.py --config '<json_config>'")

@@ -1,5 +1,6 @@
 """Utility functions for path normalization and environment variable handling."""
 import os
+import asyncio
 from pathlib import Path
 from typing import Optional
 from dotenv import load_dotenv
@@ -67,10 +68,10 @@ def normalize_path(path: str, base_path: Optional[str] = None) -> Path:
     # No overlap found - simple join
     return Path(base_path).joinpath(path).resolve()
 
-def get_workspace_root() -> Path:
+async def get_workspace_root() -> Path:
     """Get workspace root directory from environment variable."""
     # Load .env file if it exists
-    load_dotenv()
+    await asyncio.to_thread(load_dotenv)
 
     root_dir = os.getenv("AGENT_WORKSPACE_BASE_PATH")
     if not root_dir:

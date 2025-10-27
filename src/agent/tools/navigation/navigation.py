@@ -11,7 +11,7 @@ from src.agent.tools.navigation.guardrails import enforce_workspace_boundary, _i
 
 @tool("find_files")
 @enforce_workspace_boundary
-def find_files(path: str = ".", keyword: str = "", recursive: bool = True) -> List[str]:
+async def find_files(path: str = ".", keyword: str = "", recursive: bool = True) -> List[str]:
     """
     Find all files from the given path (default cwd), filtering optionally by keyword.
 
@@ -20,7 +20,7 @@ def find_files(path: str = ".", keyword: str = "", recursive: bool = True) -> Li
         keyword: Optional keyword to filter filenames
         recursive: If True, search recursively; if False, only search immediate directory
     """
-    return _find_files(path=path, keyword=keyword, recursive=recursive)
+    return await _find_files(path=path, keyword=keyword, recursive=recursive)
 
 
 @tool("list_files_in_directory")
@@ -36,7 +36,7 @@ def list_files_in_directory(keyword: str = "") -> List[str]:
         return [os.path.basename(f) for f in result]
     return result
 
-def _find_files(path: str = ".", keyword: str = "", recursive: bool = True) -> List[str]:
+async def _find_files(path: str = ".", keyword: str = "", recursive: bool = True) -> List[str]:
     """
     Core implementation for finding files.
 
@@ -48,53 +48,73 @@ def _find_files(path: str = ".", keyword: str = "", recursive: bool = True) -> L
     try:
         start_path = normalize_path(path)
 
+        # Validate path is within workspace and exists as directory
         if not _is_within_workspace(str(start_path)):
             return [f"Error: Path '{path}' is outside the allowed workspace"]
 
-        if not start_path.exists():
+        exists = await asyncio.to_thread(start_path.exists)
+        if not exists:
             return [f"Error: Path '{path}' does not exist"]
 
-        if not start_path.is_dir():
+        is_dir = await asyncio.to_thread(start_path.is_dir)
+        if not is_dir:
             return [f"Error: '{path}' is not a directory"]
 
-        files = []
-
+        # Perform search based on recursive flag
         if recursive:
-            # Recursive search using os.walk
-            for root, _, files_in_dir in os.walk(start_path):
-                # Skip .langgraph_api directory
-                if ".langgraph_api" in root:
-                    continue
-                for file in files_in_dir:
-                    if not keyword or keyword.strip() == "" or keyword in file:
-                        files.append(os.path.join(root, file))
-        else:
-            # Non-recursive search - only current directory
-            dir_items = os.listdir(start_path)
-            no_filter = not keyword or keyword.strip() == ""
-            files = [
-                str(start_path / item) for item in dir_items
-                if item != ".langgraph_api"
-                and (no_filter or keyword in item)
-                and (start_path / item).is_file()
-            ]
-
-        return files
+            return await _find_files_recursive(start_path, keyword)
+        return await _find_files_non_recursive(start_path, keyword)
     except OSError as e:
         return [f"Error finding files: {e}"]
+
+async def _find_files_recursive(start_path: Path, keyword: str) -> List[str]:
+    """Find files recursively using os.walk."""
+    files = []
+    has_keyword_filter = keyword and keyword.strip()
+
+    walk_results = await asyncio.to_thread(os.walk, start_path)
+    for root, _, files_in_dir in walk_results:
+        # Skip .langgraph_api directory
+        if ".langgraph_api" in root:
+            continue
+
+        for file in files_in_dir:
+            if not has_keyword_filter or keyword in file:
+                files.append(os.path.join(root, file))
+
+    return files
+
+async def _find_files_non_recursive(start_path: Path, keyword: str) -> List[str]:
+    """Find files in current directory only."""
+    files = []
+    has_keyword_filter = keyword and keyword.strip()
+
+    dir_items = await asyncio.to_thread(os.listdir, start_path)
+    for item in dir_items:
+        # Skip .langgraph_api and apply keyword filter
+        if item == ".langgraph_api":
+            continue
+        if has_keyword_filter and keyword not in item:
+            continue
+
+        item_path = start_path / item
+        is_file = await asyncio.to_thread(item_path.is_file)
+        if is_file:
+            files.append(str(item_path))
+
+    return files
 
 
 @tool("get_current_directory")
 @enforce_workspace_boundary
 async def get_current_directory() -> str:
     """Return the current working directory path."""
-    return str(await _get_current_directory())
+    return str(await _get_current_directory_async())
 
 
-async def _get_current_directory() -> Path:
+async def _get_current_directory_async() -> Path:
     """Return the current working directory path asynchronously."""
-    cwd = await asyncio.to_thread(Path.cwd)
-    return cwd
+    return await asyncio.to_thread(Path.cwd)
 
 
 @tool("change_directory")
@@ -105,43 +125,45 @@ async def change_directory(path: str) -> str:
     Supports absolute paths, relative paths, and repository names.
     """
     try:
-        current_dir = await _get_current_directory()
+        current_dir = await _get_current_directory_async()
 
         # Resolve the target path
         if Path(path).is_absolute():
             target_path = Path(path)
         elif path.startswith(("./", "../")):
-            target_path = (current_dir / path).resolve()
+            target_path = await asyncio.to_thread((current_dir / path).resolve())
         else:
             # Try as repository name first, then as relative path
             repo_path = await resolve_repository_path(path)
-            if repo_path.exists():
+            exists = await asyncio.to_thread(repo_path.exists)
+            if exists:
                 target_path = repo_path
             else:
-                target_path = (current_dir / path).resolve()
+                target_path = await asyncio.to_thread((current_dir / path).resolve())
 
         # Security check
         if not _is_within_workspace(str(target_path)):
             return f"Error: Access to '{target_path}' is outside the allowed workspace"
 
         # Existence and type checks
-        if not target_path.exists():
+        exists = await asyncio.to_thread(target_path.exists)
+        if not exists:
             return f"Error: Path '{target_path}' does not exist"
 
-        if not target_path.is_dir():
+        is_dir = await asyncio.to_thread(target_path.is_dir)
+        if not is_dir:
             return f"Error: '{target_path}' is not a directory"
 
         # Change directory
-        cwd = await change_dir(target_path)
-        return f"Successfully changed to: {cwd}"
+        await change_dir(target_path)
+        return f"Successfully changed to: {await _get_current_directory_async()}"
     # pylint: disable=broad-exception-caught
     except Exception as e:
         return f"Error changing directory: {e}"
 
-async def change_dir(path: Path) -> str:
+async def change_dir(path: Path):
     """Synchronous wrapper to change the current working directory."""
-    await asyncio.to_thread(os.chdir, path)
-    return str(await _get_current_directory())
+    return await asyncio.to_thread(os.chdir, path)
 
 
 @tool("navigate_to_repository")
@@ -151,47 +173,25 @@ async def navigate_to_repository(repo_name: str) -> str:
     try:
         repo_path = await resolve_repository_path(repo_name)
 
-        if not repo_path.exists():
+        exists = await asyncio.to_thread(repo_path.exists)
+        if not exists:
             return f"Error: Repository '{repo_name}' not found at {repo_path}"
 
-        if not repo_path.is_dir():
+        is_dir = await asyncio.to_thread(repo_path.is_dir)
+        if not is_dir:
             return f"Error: '{repo_path}' is not a directory"
 
-        await asyncio.to_thread(os.chdir, repo_path)
+        await change_dir(repo_path)
 
-        return f"Successfully navigated to repository: {await _get_current_directory()}"
+        return f"Successfully navigated to repository: {await _get_current_directory_async()}"
     # pylint: disable=broad-exception-caught
     except Exception as e:
         return f"Error navigating to repository: {e}"
 
-
-@tool("list_repositories")
-@enforce_workspace_boundary
-async def list_repositories() -> str:
-    """List all available repositories in the workspace."""
-    try:
-        base_path = await get_agent_workspace_base_path()
-        repository_root = (base_path / REPOSITORIES_DIR).resolve()
-
-        if not repository_root.exists():
-            return f"Error: Workspace root not found at {repository_root}"
-
-        repos = [
-            item.name for item in repository_root.iterdir()
-            if item.is_dir() and not item.name.startswith('.')
-        ]
-
-        if repos:
-            return f"Available repositories: {', '.join(sorted(repos))}"
-        return "No repositories found in workspace."
-    # pylint: disable=broad-exception-caught
-    except Exception as e:
-        return f"Error listing repositories: {e}"
-
 async def resolve_repository_path(repo_name: str) -> Path:
     """Get the full path to a repository by name."""
     base_path = await get_agent_workspace_base_path()
-    repository_root = (base_path / REPOSITORIES_DIR).resolve()
+    repository_root = await asyncio.to_thread((base_path / REPOSITORIES_DIR).resolve())
 
     if repo_name and repo_name.strip():
         return normalize_path(str(repository_root / repo_name))

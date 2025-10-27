@@ -12,12 +12,11 @@ from .navigation import (
     get_current_directory,
     change_directory,
     navigate_to_repository,
-    list_repositories,
     resolve_repository_path,
 )
 
 from .file_management import (
-    read_file,
+    read_file_tool as read_file,
 )
 from .setup import setup_agent_workspace
 
@@ -33,7 +32,6 @@ def get_navigation_tools() -> List[BaseTool]:
         get_current_directory,
         change_directory,
         navigate_to_repository,
-        list_repositories,
     ]
 def get_file_management_tools() -> List[BaseTool]:
     """Get all file management and setup tools.
@@ -56,7 +54,6 @@ __all__ = [
     "get_current_directory",
     "change_directory",
     "navigate_to_repository",
-    "list_repositories",
     "resolve_repository_path",
     "read_file",
 ]

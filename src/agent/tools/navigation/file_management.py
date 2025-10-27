@@ -7,7 +7,7 @@ from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH, ENCODIN
 from src.agent.tools.navigation.guardrails import enforce_workspace_boundary
 
 
-def make_directory(dirname: str, path: Path | None = None) -> dict[str, str]:
+async def make_directory(dirname: str, path: Path | None = None) -> dict[str, str]:
     """
     Core implementation for creating a directory.
 
@@ -27,8 +27,10 @@ def make_directory(dirname: str, path: Path | None = None) -> dict[str, str]:
     assert path is not None  # Type narrowing for mypy/pylance
     target_dir = path / dirname
     # Check if directory already exists
-    if target_dir.exists():
-        if target_dir.is_dir():
+    exists = await to_thread(target_dir.exists)
+    if exists:
+        is_dir = await to_thread(target_dir.is_dir)
+        if is_dir:
             return {
                 "status": "exists",
                 "path": str(target_dir),
@@ -36,7 +38,7 @@ def make_directory(dirname: str, path: Path | None = None) -> dict[str, str]:
             }
 
     # Create the directory
-    target_dir.mkdir(parents=True, exist_ok=True)
+    await to_thread(target_dir.mkdir, parents=True, exist_ok=True)
     return {
         "status": "created",
         "path": str(target_dir),
@@ -55,9 +57,9 @@ async def read_file_tool(file_path: str) -> str:
 
 async def read_file_async(file_path: str) -> str:
     """Asynchronous wrapper for reading file content."""
-    return await to_thread(read_file, file_path)
+    return await to_thread(read_file_sync, file_path)
 
-def read_file(file_path: str) -> str:
+def read_file_sync(file_path: str) -> str:
     """Helper function to read file content."""
     with open(file_path, "r", encoding=ENCODING) as file:
         return file.read()
@@ -74,9 +76,9 @@ async def write_file_async(
     if not overwrite and exists:
         return f"Error: File {file_path} already exists."
 
-    await to_thread(write_file, file_path, content, mode, encoding)
+    await to_thread(write_file_sync, file_path, content, mode, encoding)
 
-def write_file(file_path: str,
+def write_file_sync(file_path: str,
                content: str | bytes,
                mode: str = "w",
                encoding: str | None = ENCODING

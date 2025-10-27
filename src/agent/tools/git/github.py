@@ -154,7 +154,9 @@ async def extract_repo_details(
         cwd = await asyncio.to_thread(os.getcwd)
         path = str(normalize_path(local_repository_path, cwd))
 
-        if not path or not os.path.exists(path) or not os.path.isdir(path):
+        path_exists = await asyncio.to_thread(os.path.exists, path)
+        path_is_dir = await asyncio.to_thread(os.path.isdir, path)
+        if not path or not path_exists or not path_is_dir:
             return {
                 "success": False,
                 "error": "local_repository_path must be provided and must be a valid directory"
@@ -172,7 +174,11 @@ async def extract_repo_details(
 
 
         # Save the output file in the repository folder
-        output_file_path = os.path.join(path, GITINGEST_DEFAULT_OUTPUT_LOCATION)
+        output_file_path = await asyncio.to_thread(
+            os.path.join,
+            path,
+            GITINGEST_DEFAULT_OUTPUT_LOCATION
+        )
         await asyncio.to_thread(
             _write_json_file,
             output_file_path,

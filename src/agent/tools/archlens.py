@@ -3,6 +3,7 @@
 """
 import os
 import json
+import asyncio
 from typing import Dict, Any, List,Annotated
 from pydantic import BaseModel
 from langchain.tools import tool, InjectedToolArg
@@ -102,29 +103,40 @@ def init_archlens() -> str:
         return f"Error initializing archLens: {str(e)}"
 
 @tool('read_archlens_config_file')
-def read_archlens_config_file() -> ArchLensConfig | str:
+async def read_archlens_config_file() -> ArchLensConfig | str:
     """"Reads the content of the archlens.json file."""
-    if not os.path.exists(ARCHLENS_CONFIG_FILE):
+    exists = await asyncio.to_thread(os.path.exists, ARCHLENS_CONFIG_FILE)
+    if not exists:
         return f"{ARCHLENS_CONFIG_FILE} does not exist. Please run init_archlens first."
 
     try:
-        with open(ARCHLENS_CONFIG_FILE, 'r', encoding="UTF-8") as file:
-            data = json.load(file)
+        content = await asyncio.to_thread(read_file_sync, ARCHLENS_CONFIG_FILE)
+        data = json.loads(content)
         return ArchLensConfig(**data)
     except json.JSONDecodeError as e:
         return f"Error parsing {ARCHLENS_CONFIG_FILE}: Invalid JSON format - {str(e)}"
     except OSError as e:
         return f"Error reading {ARCHLENS_CONFIG_FILE}: {str(e)}"
 
+def read_file_sync(file_path: str) -> str:
+    """Sync helper for reading files."""
+    with open(file_path, 'r', encoding="UTF-8") as file:
+        return file.read()
+
 @tool('write_archLens_config_file')
-def write_archlens_config_file(arch: ArchLensConfig) -> str:
+async def write_archlens_config_file(arch: ArchLensConfig) -> str:
     """"Writes content to the archlens.json file."""
     try:
-        with open(ARCHLENS_CONFIG_FILE, 'w', encoding="UTF-8") as file:
-            json.dump(arch.__dict__, file, indent=2)
+        content = json.dumps(arch.__dict__, indent=2)
+        await asyncio.to_thread(write_file_sync, ARCHLENS_CONFIG_FILE, content)
         return "Successfully wrote to config file"
     except (OSError, json.JSONDecodeError) as e:
         return f"Error writing to {ARCHLENS_CONFIG_FILE}: {str(e)}"
+
+def write_file_sync(file_path: str, content: str) -> None:
+    """Sync helper for writing files."""
+    with open(file_path, 'w', encoding="UTF-8") as file:
+        file.write(content)
 
 @tool('create_ArchLensConfig_Object')
 def create_archlens_config_object(package_name:str, path: str, depth: int) -> ArchLensConfig:

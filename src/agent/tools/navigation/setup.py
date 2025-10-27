@@ -13,7 +13,7 @@ async def setup_agent_workspace():
     """
     # Ensure base workspace directory exists using make_directory
     # Pass the parent directory and the workspace name
-    agent_root = make_directory(
+    agent_root = await make_directory(
         dirname=(await get_agent_workspace_base_path()).name,
         path=(await get_agent_workspace_base_path()).parent
     )
@@ -21,7 +21,7 @@ async def setup_agent_workspace():
     # Create required subdirectories
     dirs_result = {"created": [], "existing": []}
     for dir_name in REQUIRED_DIRS:
-        result = make_directory(dir_name)
+        result = await make_directory(dir_name)
         try:
             if result["status"] == "created":
                 dirs_result["created"].append(result["path"])
