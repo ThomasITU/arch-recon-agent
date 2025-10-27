@@ -2,7 +2,6 @@
 Helper functions for gitingest operations to avoid blocking async event loops.
 """
 import asyncio
-import os
 from typing import Optional
 
 from gitingest.ingestion import ingest_query
@@ -10,6 +9,7 @@ from gitingest.query_parser import parse_local_dir_path
 from gitingest.utils.ignore_patterns import load_ignore_patterns
 from gitingest.utils.pattern_utils import process_patterns
 from gitingest.config import MAX_FILE_SIZE
+
 
 
 async def ingest_local_non_blocking(
@@ -59,23 +59,3 @@ async def ingest_local_non_blocking(
     summary, tree, content = await asyncio.to_thread(ingest_query, query)
 
     return summary, tree, content
-
-def normalize_path(local_repository_path: str, cwd: str) -> str:
-    r"""
-    Normalize the repository path to an absolute path.
-
-    Handles paths starting with \ or / that are relative to drive root,
-    and converts relative paths to absolute using cwd.
-    """
-    # Handle paths that start with \ or / (relative to drive root, not truly absolute)
-    if local_repository_path.startswith(('\\', '/')) and not (
-        len(local_repository_path) > 1 and local_repository_path[1] == ':'
-    ):
-        local_repository_path = local_repository_path.lstrip('\\/')
-
-    # Convert to absolute path
-    if not os.path.isabs(local_repository_path):
-        path = os.path.join(cwd, local_repository_path)
-    else:
-        path = local_repository_path
-    return path
