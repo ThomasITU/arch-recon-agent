@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import List
 from langchain.tools import tool
 from src.agent.tools.navigation.util import normalize_path
-from src.agent.tools.navigation.config import (REPOSITORIES_DIR, AGENT_WORKSPACE_BASE_PATH,)
+from src.agent.tools.navigation.config import (REPOSITORIES_DIR, get_agent_workspace_base_path)
 from src.agent.tools.navigation.guardrails import enforce_workspace_boundary, _is_within_workspace
 
 
@@ -114,7 +114,7 @@ async def change_directory(path: str) -> str:
             target_path = (current_dir / path).resolve()
         else:
             # Try as repository name first, then as relative path
-            repo_path = resolve_repository_path(path)
+            repo_path = await resolve_repository_path(path)
             if repo_path.exists():
                 target_path = repo_path
             else:
@@ -144,7 +144,7 @@ async def change_directory(path: str) -> str:
 async def navigate_to_repository(repo_name: str) -> str:
     """Navigate directly to a specific repository in the workspace."""
     try:
-        repo_path = resolve_repository_path(repo_name)
+        repo_path = await resolve_repository_path(repo_name)
 
         if not repo_path.exists():
             return f"Error: Repository '{repo_name}' not found at {repo_path}"
@@ -162,10 +162,11 @@ async def navigate_to_repository(repo_name: str) -> str:
 
 @tool("list_repositories")
 @enforce_workspace_boundary
-def list_repositories() -> str:
+async def list_repositories() -> str:
     """List all available repositories in the workspace."""
     try:
-        repository_root = (AGENT_WORKSPACE_BASE_PATH / REPOSITORIES_DIR).resolve()
+        base_path = await get_agent_workspace_base_path()
+        repository_root = (base_path / REPOSITORIES_DIR).resolve()
 
         if not repository_root.exists():
             return f"Error: Workspace root not found at {repository_root}"
@@ -182,9 +183,10 @@ def list_repositories() -> str:
     except Exception as e:
         return f"Error listing repositories: {e}"
 
-def resolve_repository_path(repo_name: str) -> Path:
+async def resolve_repository_path(repo_name: str) -> Path:
     """Get the full path to a repository by name."""
-    repository_root = (AGENT_WORKSPACE_BASE_PATH / REPOSITORIES_DIR).resolve()
+    base_path = await get_agent_workspace_base_path()
+    repository_root = (base_path / REPOSITORIES_DIR).resolve()
 
     if repo_name and repo_name.strip():
         return normalize_path(str(repository_root / repo_name))

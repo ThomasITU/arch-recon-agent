@@ -52,7 +52,7 @@ async def prepare_workspace(
                 tool_call_id
                 )
 
-        workspace = str(get_workspace_root())
+        workspace = str(await get_workspace_root())
 
         status_extract = None
         steps = _setup_steps(repo_name, repo_url, workspace)

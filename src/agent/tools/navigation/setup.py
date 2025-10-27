@@ -2,10 +2,10 @@
 from src.agent.tools.navigation.file_management import make_directory
 from src.agent.tools.navigation.config import (
     REQUIRED_DIRS,
-    AGENT_WORKSPACE_BASE_PATH,
+    get_agent_workspace_base_path
 )
 
-def setup_agent_workspace():
+async def setup_agent_workspace():
     """Initialize the workspace by creating required directories.
 
     Returns:
@@ -14,8 +14,8 @@ def setup_agent_workspace():
     # Ensure base workspace directory exists using make_directory
     # Pass the parent directory and the workspace name
     agent_root = make_directory(
-        dirname=AGENT_WORKSPACE_BASE_PATH.name,
-        path=AGENT_WORKSPACE_BASE_PATH.parent
+        dirname=(await get_agent_workspace_base_path()).name,
+        path=(await get_agent_workspace_base_path()).parent
     )
 
     # Create required subdirectories

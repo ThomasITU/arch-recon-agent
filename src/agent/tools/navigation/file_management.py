@@ -3,24 +3,28 @@ import os
 from asyncio import to_thread
 from pathlib import Path
 from langchain.tools import tool
-from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH, ENCODING
+from src.agent.tools.navigation.config import ENCODING, AGENT_WORKSPACE_BASE_PATH
 from src.agent.tools.navigation.guardrails import enforce_workspace_boundary
 
 
-def make_directory(dirname: str, path: Path = AGENT_WORKSPACE_BASE_PATH) -> dict[str, str]:
+def make_directory(dirname: str, path: Path | None = None) -> dict[str, str]:
     """
     Core implementation for creating a directory.
 
     Args:
         dirname: Name of directory to create
-        base_path: Base path to create directory in (defaults to AGENT_WORKSPACE_BASE_PATH)
+        path: Base path to create directory in (defaults to workspace base path)
 
     Returns:
         Dictionary with status, path, and message
     """
     if path is None:
+
+        if AGENT_WORKSPACE_BASE_PATH is None:
+            raise RuntimeError("Workspace base path not initialized. Call an async function first.")
         path = AGENT_WORKSPACE_BASE_PATH
 
+    assert path is not None  # Type narrowing for mypy/pylance
     target_dir = path / dirname
     # Check if directory already exists
     if target_dir.exists():

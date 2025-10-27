@@ -42,7 +42,7 @@ async def git_clone_tool(
 
     try:
         # Ensure repositories/ root exists
-        repo_dir = resolve_repository_path("")  # Use navigation module to get path
+        repo_dir = await resolve_repository_path("")  # Use navigation module to get path
 
         # Full destination path inside repositories/
         repo_root = Path(repo_dir)

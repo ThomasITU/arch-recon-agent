@@ -1,4 +1,5 @@
 """Utility functions for path normalization and environment variable handling."""
+import asyncio
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -21,11 +22,11 @@ def normalize_path(path: str) -> Path:
 
     return Path(path).resolve()
 
-def get_workspace_root() -> Path:
+async def get_workspace_root() -> Path:
     """Get workspace root directory from environment variable."""
-    load_dotenv()
+    await asyncio.to_thread(load_dotenv)
 
     root_dir = os.getenv("AGENT_WORKSPACE_BASE_PATH")
     if not root_dir:
         raise ValueError("AGENT_WORKSPACE_BASE_PATH environment variable is not set")
-    return normalize_path(root_dir)
+    return await asyncio.to_thread(normalize_path, root_dir)

@@ -3,8 +3,15 @@ import os
 import asyncio
 from typing import Callable, Any
 from functools import wraps
-from src.agent.tools.navigation.config import AGENT_WORKSPACE_BASE_PATH
+from pathlib import Path
+from src.agent.tools.navigation.config import (
+    get_agent_workspace_base_path,
+    AGENT_WORKSPACE_BASE_PATH
+)
 from src.agent.tools.navigation.util import normalize_path
+
+# Cached base path for sync operations (set on first async call)
+_CACHED_BASE_PATH: Path | None = None
 
 def enforce_workspace_boundary(func: Callable) -> Callable:
     """
@@ -67,28 +74,64 @@ def enforce_workspace_boundary(func: Callable) -> Callable:
     return sync_wrapper
 
 async def _reset_to_workspace_root_if_outside_async() -> str | None:
+    base_path = await get_agent_workspace_base_path()
     error_message = f"Error: Operation is outside the agent workspace. \
-    Returned to root: {AGENT_WORKSPACE_BASE_PATH}"
+    Returned to root: {base_path}"
     current_dir = await asyncio.to_thread(os.getcwd)
-    if not _is_within_workspace(current_dir):
-        await asyncio.to_thread(os.chdir, AGENT_WORKSPACE_BASE_PATH)
+    if not await _is_within_workspace_async(current_dir):
+        await asyncio.to_thread(os.chdir, base_path)
         return error_message
     return None
 
 def _reset_to_workspace_root_if_outside() -> str | None:
+    # This is kept synchronous for legacy sync code paths
+    # Uses cached base path that must be set by async initialization
+
+    # Try to use the cached value from config module
+    base_path = AGENT_WORKSPACE_BASE_PATH if AGENT_WORKSPACE_BASE_PATH is not None \
+        else _CACHED_BASE_PATH
+
+    if base_path is None:
+        return "Error: Workspace base path not initialized. Run an async operation first."
+
     error_message = f"Error: Operation is outside the agent workspace. \
-    Returned to root: {AGENT_WORKSPACE_BASE_PATH}"
+    Returned to root: {base_path}"
     current_dir = os.getcwd()
-    if not _is_within_workspace(current_dir):
-        os.chdir(AGENT_WORKSPACE_BASE_PATH)
+    if not _is_within_workspace(current_dir, base_path):
+        os.chdir(base_path)
         return error_message
     return None
 
-def _is_within_workspace(path: str) -> bool:
-    """Check if path is within the allowed workspace directory."""
+async def _is_within_workspace_async(path: str) -> bool:
+    """Check if path is within the allowed workspace directory (async version)."""
+    try:
+        base_path = await get_agent_workspace_base_path()
+        # Cache for sync operations
+        abs_path = normalize_path(path)
+        abs_path.relative_to(base_path)
+        return True
+    except ValueError:
+        # relative_to raises ValueError if path is not a subpath
+        return False
+
+def _is_within_workspace(path: str, base_path=None) -> bool:
+    """Check if path is within the allowed workspace directory.
+
+    Args:
+        path: Path to check
+        base_path: Base workspace path. If None, uses cached value from async operations.
+    """
+
+    if base_path is None:
+        # Try to use cached value
+        base_path = AGENT_WORKSPACE_BASE_PATH if AGENT_WORKSPACE_BASE_PATH is not None \
+            else _CACHED_BASE_PATH
+        if base_path is None:
+            raise RuntimeError("Workspace base path not initialized. Run an async operation first.")
+
     try:
         abs_path = normalize_path(path)
-        abs_path.relative_to(AGENT_WORKSPACE_BASE_PATH)
+        abs_path.relative_to(base_path)
         return True
 
     except ValueError:
