@@ -8,6 +8,9 @@ reconstruction agent.
 import sys
 import argparse
 
+# Import asyncio configuration early for performance optimizations
+from src.utils.asyncio_config import configure_asyncio_for_performance
+
 from src import run
 
 def parse_args() -> argparse.Namespace:
@@ -33,6 +36,9 @@ def main() -> None:
     Exits:
         int: The exit code of the application (0 for success).
     """
+    # Configure asyncio for optimal performance early
+    configure_asyncio_for_performance()
+
     exit_code: int = run.run_agent()
     sys.exit(exit_code)
 
