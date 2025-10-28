@@ -3,6 +3,9 @@ import os
 from typing import get_args
 import tempfile
 import pytest
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage, ToolCall
+
 from src.agent.tools.drawing.config import (
     ExportFormats,
     SUCCESS_STATUS_CODE
@@ -11,9 +14,21 @@ from src.agent.tools.drawing.draw_uml import (
     create_uml_diagram,
     export_uml,
     _validate_uml,
-    _export_uml
+    _export_uml,
 )
 from tests.uml_examples import UML_DIAGRAMS
+
+
+def create_tool_call(tool_name: str, args: dict, call_id: str = "test_call") -> ToolCall:
+    """Helper method to create a tool call from a fake chat model."""
+    fake_model = GenericFakeChatModel(messages=iter([
+        AIMessage(content="", tool_calls=[
+            ToolCall(name=tool_name, args=args, id=call_id)
+        ])
+    ]))
+
+    response = fake_model.invoke("Test tool call")
+    return response.tool_calls[0]
 
 
 @pytest.mark.parametrize("uml_content, diagram_type", UML_DIAGRAMS)
@@ -24,10 +39,22 @@ async def test_create_uml_saves_file_to_path(uml_content, diagram_type):
         name = f"Test {diagram_type.replace('_', ' ').title()}"
         save_path = os.path.join(temp_dir, f"test_{diagram_type}.puml")
 
-        # Create UML
-        tool_input = {"name": name, "diagram_content": uml_content, "path": save_path}
-        result = await create_uml_diagram.ainvoke(tool_input)
-        assert result == save_path
+        # Create tool call using helper
+        tool_call = create_tool_call("create_uml_diagram", {
+            "name": name,
+            "diagram_content": uml_content,
+            "path": save_path
+        }, "call_create_uml_1")
+
+        result = await create_uml_diagram.ainvoke(tool_call)
+
+        # Check that result is a Command with expected structure
+        assert hasattr(result, 'update')
+        assert "messages" in result.update
+        assert len(result.update["messages"]) == 1
+        assert "Successfully created" in result.update["messages"][0].content
+        assert "diagrams" in result.update
+        assert save_path in result.update["diagrams"]["diagram_name"]["path"]
         assert os.path.exists(save_path)
 
 @pytest.mark.asyncio
@@ -41,9 +68,20 @@ async def test_create_invalid_uml():
                             @enduml"""
         save_path = os.path.join(temp_dir, "test_invalid.puml")
 
-        tool_input = {"name": name, "diagram_content": uml_text_invalid, "path": save_path}
-        result = await create_uml_diagram.ainvoke(tool_input)
-        assert "Error" in result
+        # Create tool call using helper
+        tool_call = create_tool_call("create_uml_diagram", {
+            "name": name,
+            "diagram_content": uml_text_invalid,
+            "path": save_path
+        }, "call_create_invalid_uml")
+
+        result = await create_uml_diagram.ainvoke(tool_call)
+
+        # Check that result is a Command with error message
+        assert hasattr(result, 'update')
+        assert "messages" in result.update
+        assert len(result.update["messages"]) == 1
+        assert "Error creating" in result.update["messages"][0].content
         assert not os.path.exists(save_path)  # Should not create file for invalid UML
 
 @pytest.mark.parametrize("uml_content, diagram_type", UML_DIAGRAMS)

@@ -2,11 +2,12 @@
 This module provides tools for drawing UML diagrams.
 """
 from asyncio import to_thread
-from typing import Optional, get_args
+from typing import Optional, get_args, Annotated
 
 from langgraph.types import Command
 from langchain.tools import tool
 from langchain_core.messages import ToolMessage
+from langchain_core.tools import InjectedToolCallId
 import requests
 from src.agent.tools.drawing.config import (
     PLANTUML_SERVER_URL,
@@ -18,9 +19,13 @@ from src.agent.tools.drawing.config import (
 from src.agent.tools.drawing.util import encode
 from src.agent.tools.navigation.file_management import write_file_async, read_file_async
 
-
 @tool
-async def create_uml_diagram(name: str, diagram_content: str, path: str):
+async def create_uml_diagram(
+    name: str,
+    diagram_content: str,
+    path: str,
+    tool_call_id: Annotated[str, InjectedToolCallId]
+):
     """Draws a UML diagram and saves it to the specified path.
 
     Args:
@@ -34,11 +39,14 @@ async def create_uml_diagram(name: str, diagram_content: str, path: str):
     # Ensure the diagram content has proper UML tags
     full_content = _ensure_uml_tags(diagram_content, name)
     if (err_msg := await _validate_uml(full_content)):
-        return {"success": False, "error": err_msg}
+        return _create_error_command(f"Error creating UML diagram {name}: {err_msg}", tool_call_id)
     if (save_err := await write_file_async(path, full_content)):
-        return {"success": False, "error": save_err}
+        return _create_error_command(f"Error saving UML diagram {name}: {save_err}", tool_call_id)
     return Command(update={
-        "messages": [ToolMessage(content=f"Successfully created UML diagram {name} at {path}",)],
+        "messages": [ToolMessage(
+            content=f"Successfully created UML diagram {name} at {path}",
+            tool_call_id=tool_call_id
+        )],
         "diagrams": {
             "diagram_name": {
                 "path": path,
@@ -46,6 +54,16 @@ async def create_uml_diagram(name: str, diagram_content: str, path: str):
             }
         }
     })
+
+def _create_error_command(error_message: str, tool_call_id: str) -> Command:
+    """Creates a Command object with an error ToolMessage."""
+    return Command(update={
+        "messages": [ToolMessage(
+            content=error_message,
+            tool_call_id=tool_call_id
+        )]
+    })
+
 
 def _ensure_uml_tags(diagram_content: str, name: str) -> str:
     """Ensures the UML diagram content has proper start and end tags."""
