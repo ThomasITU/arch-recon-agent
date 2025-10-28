@@ -39,7 +39,7 @@ async def test_git_clone_creates_repository_at_destination_based_on_url(repo_url
         repo_dir = Path(temp_dir) / "repositories"
 
         # Create tool call using helper
-        tool_call = create_tool_call("git_clone_tool", {
+        tool_call = create_tool_call("git_clone", {
             "repo_url": repo_url,
             "dest": dest
         }, "call_git_clone_1")
@@ -48,8 +48,8 @@ async def test_git_clone_creates_repository_at_destination_based_on_url(repo_url
              patch('os.makedirs') as mock_makedirs, \
              patch('os.path.exists', return_value=False), \
              patch('git.Repo.clone_from') as mock_clone, \
-             patch('src.agent.tools.git.github.resolve_repository_path',
-                   return_value=str(repo_dir)):
+             patch('src.agent.tools.git.github.AGENT_WORKSPACE_BASE_PATH', repo_dir.parent), \
+             patch('src.agent.tools.git.github.REPOSITORIES_DIR', repo_dir.name):
 
             # Mock the repo object
             mock_repo = MagicMock()
@@ -78,15 +78,15 @@ async def test_git_clone_destination_exists_no_overwrite():
         existing_repo_path.mkdir(parents=True, exist_ok=True)  # Create the directory
 
         # Create tool call using helper
-        tool_call = create_tool_call("git_clone_tool", {
+        tool_call = create_tool_call("git_clone", {
             "repo_url": "https://github.com/user/repo.git",
             "dest": "existing_repo",
             "overwrite": False
         }, "call_git_clone_2")
 
         with patch('os.getcwd', return_value=temp_dir), \
-             patch('src.agent.tools.git.github.resolve_repository_path',
-                   return_value=str(repo_dir)):
+             patch('src.agent.tools.git.github.AGENT_WORKSPACE_BASE_PATH', repo_dir.parent), \
+             patch('src.agent.tools.git.github.REPOSITORIES_DIR', repo_dir.name):
 
             result = await git_clone_tool.ainvoke(tool_call)
 
@@ -105,7 +105,7 @@ async def test_git_clone_destination_exists_with_overwrite():
         existing_repo_path.mkdir(parents=True, exist_ok=True)  # Create the directory
 
         # Create tool call using helper
-        tool_call = create_tool_call("git_clone_tool", {
+        tool_call = create_tool_call("git_clone", {
             "repo_url": "https://github.com/user/repo.git",
             "dest": "existing_repo",
             "overwrite": True
@@ -115,8 +115,8 @@ async def test_git_clone_destination_exists_with_overwrite():
              patch('os.makedirs') as mock_makedirs, \
              patch('shutil.rmtree') as mock_rmtree, \
              patch('git.Repo.clone_from') as mock_clone, \
-             patch('src.agent.tools.git.github.resolve_repository_path',
-                   return_value=str(repo_dir)):
+             patch('src.agent.tools.git.github.AGENT_WORKSPACE_BASE_PATH', repo_dir.parent), \
+             patch('src.agent.tools.git.github.REPOSITORIES_DIR', repo_dir.name):
 
             # Mock the repo object
             mock_repo = MagicMock()

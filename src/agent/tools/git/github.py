@@ -43,7 +43,7 @@ async def git_clone(
         Dict with success status, destination path, and error if any.
     """
     try:
-        # Ensure repositories/ root exists
+        # Get repository directory path
         repo_dir = AGENT_WORKSPACE_BASE_PATH / REPOSITORIES_DIR
 
         # Full destination path inside repositories/
@@ -65,7 +65,6 @@ async def git_clone(
         kwargs = {}
         if branch:
             kwargs["branch"] = branch
-            full_dest = f"{full_dest}/{branch}"
 
         await asyncio.to_thread(os.makedirs, full_dest, exist_ok=True)
         await asyncio.to_thread(Repo.clone_from, repo_url, full_dest, **kwargs)
@@ -84,6 +83,7 @@ async def git_clone(
 async def git_clone_tool(
     repo_url: str,
     tool_call_id: Annotated[str, InjectedToolCallId],
+    dest: Optional[str] = None,
     branch: Optional[str] = None,
     overwrite: bool = False,
 ) -> Dict[str, Any] | Command:
@@ -92,14 +92,16 @@ async def git_clone_tool(
 
     Args:
         repo_url: HTTPS or SSH URL of the repository.
+        dest: Name of the destination folder. If not provided, derived from repo URL.
         branch: Optional branch to check out.
         overwrite: If True, overwrite existing destination folder.
     Returns:
         A dict with success (bool), dest (str), and error/stdout messages.
     """
-    dest = repo_url.split("/")[-1]
-    if dest.endswith('.git'):
-        dest = dest.replace('.git', '')
+    if dest is None:
+        dest = repo_url.split("/")[-1]
+        if dest.endswith('.git'):
+            dest = dest.replace('.git', '')
 
     result = await git_clone(repo_url, dest, branch, overwrite)
 
