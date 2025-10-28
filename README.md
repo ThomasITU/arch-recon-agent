@@ -80,16 +80,24 @@ LangGraph studio can be used to visualize, interact, and debug your agent locall
 2. Add agent to langgraph.json file.
 3. To start LangGraph Studio run: `uv run langgraph dev`
 
-## Run Deepagents UI
+### Run debugger in VSCode
 
-1. Clone the repository [github repository](https://github.com/langchain-ai/deep-agents-ui)
-2. create or copy the .env.local into the repository
-    ```
-    NEXT_PUBLIC_DEPLOYMENT_URL="http://127.0.0.1:2024" # Or your server URL
-    NEXT_PUBLIC_AGENT_ID=<your agent ID from langgraph.json>
-    ```
-3. `npm install`
-4. `npm run dev`
+1. Add the following to your `launch.json` configurations
+2. Start the debug server: `uv run langgraph dev --debug-port 5678`
+3. Select "Attach to LangGraph" from the dropdown
+4. Click the green play button to attach
+
+```json
+{
+    "name": "Attach to LangGraph",
+    "type": "debugpy",
+    "request": "attach",
+    "connect": {
+    "host": "0.0.0.0",
+    "port": 5678
+    },
+}
+```
 
 ## Environment Variables for MCP Servers
 
